@@ -2,6 +2,7 @@
 // { id, exercise, weight, reps, date } where date is local "YYYY-MM-DD".
 
 import { isSavedSet } from "./backup.js";
+import { isRestDateText } from "./rest-days.js";
 import { isSavedBodyweight, isSavedGoalDate, isSavedGoalWeight } from "./bodyweight.js";
 import { isSavedLiftWeight } from "./numbers.js";
 
@@ -14,6 +15,7 @@ const MAXES_KEY = "liftcoach_maxes_v1";
 const SKIPS_KEY = "liftcoach_skips_v1";
 const RECOVERY_DATES_KEY = "liftcoach_recovery_dates_v1";
 const RECOVERY_CHECKS_KEY = "liftcoach_recovery_checks_v1";
+const REST_DATES_KEY = "liftcoach_rest_dates_v1";
 const SHORT_TODAY_KEY = "liftcoach_short_today_v1";
 const SHORT_DAYS_KEY = "liftcoach_short_days_v1";
 const BODYWEIGHT_KEY = "liftcoach_bodyweight_v1";
@@ -160,6 +162,23 @@ export function loadRecoveryDates() {
 export function saveRecoveryDates(dates) {
   try {
     localStorage.setItem(RECOVERY_DATES_KEY, JSON.stringify(dates));
+  } catch {
+    throw new StorageError("Could not save. Your browser may be blocking storage (private mode?).");
+  }
+}
+
+// Days you marked as rest with the Rest day button, as "YYYY-MM-DD" dates. Anything else in the saved list is dropped.
+export function loadRestDates() {
+  try {
+    return textItems(JSON.parse(localStorage.getItem(REST_DATES_KEY) ?? "[]")).filter(isRestDateText);
+  } catch {
+    return [];
+  }
+}
+
+export function saveRestDates(dates) {
+  try {
+    localStorage.setItem(REST_DATES_KEY, JSON.stringify(dates));
   } catch {
     throw new StorageError("Could not save. Your browser may be blocking storage (private mode?).");
   }

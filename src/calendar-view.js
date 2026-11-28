@@ -5,7 +5,8 @@
 import { dayStatus, monthGrid, monthLabel, readableDate, setsOnDate, shiftMonth } from "./calendar.js";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const STATUS_WORDS = { trained: "trained", skipped: "skipped", recovery: "recovery day", none: "nothing logged" };
+const STATUS_WORDS = { trained: "trained", skipped: "skipped", rest: "rest day", recovery: "recovery day", none: "nothing logged" };
+const NO_SETS_TEXT = { none: "Nothing logged this day.", skipped: "You skipped this day.", rest: "You took a rest day.", recovery: "You had a recovery day." };
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -18,7 +19,7 @@ const el = (tag, className, text) => {
   return node;
 };
 
-// getData: () => ({ sets, skips, recoveryDates, plannedDay }), where plannedDay(date) is the program day
+// getData: () => ({ sets, skips, recoveryDates, restDates, plannedDay }), where plannedDay(date) is the program day
 // planned for a future date or null; getToday: () => "YYYY-MM-DD".
 export function setupCalendar({ openButton, getData, getToday }) {
   const dialog = document.getElementById("calendar");
@@ -48,11 +49,11 @@ export function setupCalendar({ openButton, getData, getToday }) {
       detail.replaceChildren(dayName, showPlan(plan));
       return;
     }
-    const status = dayStatus(selected, data.sets, data.skips, data.recoveryDates);
+    const status = dayStatus(selected, data.sets, data.skips, data.recoveryDates, data.restDates);
     const groups = setsOnDate(data.sets, selected);
     const body = el("div", "calendar-detail-body");
     if (groups.length === 0) {
-      body.append(el("p", "calendar-empty", status === "none" ? "Nothing logged this day." : `You ${status === "recovery" ? "had a recovery day" : "skipped this day"}.`));
+      body.append(el("p", "calendar-empty", NO_SETS_TEXT[status]));
     } else {
       for (const group of groups) {
         body.append(el("p", "calendar-exercise", group.exercise));
@@ -72,7 +73,7 @@ export function setupCalendar({ openButton, getData, getToday }) {
         cells.push(el("div", "calendar-blank"));
         continue;
       }
-      const status = dayStatus(date, data.sets, data.skips, data.recoveryDates);
+      const status = dayStatus(date, data.sets, data.skips, data.recoveryDates, data.restDates);
       const plan = date > today ? data.plannedDay(date) : null;
       const cell = el("button", `calendar-day calendar-${status}`, String(Number(date.slice(8))));
       cell.type = "button";

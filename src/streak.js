@@ -1,11 +1,11 @@
 // The training streak: how many days in a row you trained without missing a planned workout.
 // Walking back from today, a day you trained adds one. A skip, or a training weekday with nothing
-// logged, ends the streak. Recovery days and ordinary rest weekdays never end it. Today is
+// logged, ends the streak. Recovery days, days you marked as rest, and ordinary rest weekdays never end it. Today is
 // forgiven until the day is over, so a streak does not read zero before you have lifted.
 
 import { dayBefore, isTrainingDate } from "./schedule.js";
 
-export function currentStreak({ sets, skips, recoveryDates, trainingDays, trainingDaysSince, today }) {
+export function currentStreak({ sets, skips, recoveryDates, restDates = [], trainingDays, trainingDaysSince, today }) {
   const setDates = new Set(sets.map((set) => set.date));
   const skipDates = new Set(skips.map((skip) => (typeof skip === "string" ? skip : skip.date)));
   const earliest = [...setDates].sort()[0];
@@ -15,7 +15,7 @@ export function currentStreak({ sets, skips, recoveryDates, trainingDays, traini
       streak += 1;
     } else if (skipDates.has(date)) {
       break;
-    } else if (date !== today && !recoveryDates.includes(date) && isTrainingDate(date, trainingDays) && (trainingDaysSince === undefined || date >= trainingDaysSince)) {
+    } else if (date !== today && !recoveryDates.includes(date) && !restDates.includes(date) && isTrainingDate(date, trainingDays) && (trainingDaysSince === undefined || date >= trainingDaysSince)) {
       break;
     }
   }

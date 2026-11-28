@@ -18,11 +18,12 @@ import { startDaysEditor } from "./days-editor.js";
 import { startInjuryEditor } from "./injuries.js";
 import { planSummary } from "./plan.js";
 import { daysChangedOn, isTrainingDate, plannedWorkoutIndex, skippedWorkoutToOffer, trainingDaysFor, weekdayOf, workoutSlotFor } from "./schedule.js";
+import { restDaysThisWeek, withRestDate, withoutRestDate } from "./rest-days.js";
 import { currentStreak, streakText } from "./streak.js";
 import { setupThemeToggle } from "./theme.js";
 import { tutorialFor } from "./tutorials.js";
 import { generalWarmup, warmupSets } from "./warmup.js";
-import { loadBodyweightGoal, loadBodyweightGoalDate, loadBodyweights, loadGoals, loadMaxes, loadProfile, loadRecoveryChecks, loadRecoveryDates, loadSets, loadSavedSwaps, loadShortDays, loadShortToday, loadSkips, loadSwaps, newSetId, saveBodyweightGoal, saveBodyweightGoalDate, saveBodyweights, saveGoals, saveMaxes, saveProfile, saveRecoveryChecks, saveRecoveryDates, saveSavedSwaps, saveSets, saveShortDays, saveShortToday, saveSkips, saveSwaps, SETS_KEY, todayString } from "./storage.js";
+import { loadBodyweightGoal, loadBodyweightGoalDate, loadBodyweights, loadGoals, loadMaxes, loadProfile, loadRecoveryChecks, loadRecoveryDates, loadRestDates, loadSets, loadSavedSwaps, loadShortDays, loadShortToday, loadSkips, loadSwaps, newSetId, saveBodyweightGoal, saveBodyweightGoalDate, saveBodyweights, saveGoals, saveMaxes, saveProfile, saveRecoveryChecks, saveRecoveryDates, saveRestDates, saveSavedSwaps, saveSets, saveShortDays, saveShortToday, saveSkips, saveSwaps, SETS_KEY, todayString } from "./storage.js";
 
 // The service worker keeps browsers from running old copies of the app after an update.
 if ("serviceWorker" in navigator) {
@@ -104,6 +105,7 @@ let maxResults = {};
 let skips = [];
 let skipNotice = null;
 let recoveryDates = [];
+let restDates = [];
 let recoveryChecks = [];
 let openAlternateKey = null;
 
@@ -620,7 +622,7 @@ function renderWorkout() {
   head.append(heading, select);
 
   if (program[selectedDayIndex].recovery) {
-    workoutCard.append(head, ...makeUpRow(), ...(skipNotice === null ? [] : [renderSkipRow()]), renderRecovery());
+    workoutCard.append(head, ...makeUpRow(), ...(skipNotice === null ? [] : [renderSkipRow()]), renderRestRow(), renderRecovery());
     return;
   }
 
@@ -663,7 +665,7 @@ function renderWorkout() {
     }
     list.append(item);
   }
-  workoutCard.append(head, ...makeUpRow(), renderSkipRow(), ...shortDayRow(), renderGeneralWarmup(shownNames, warmupWasOpen), list);
+  workoutCard.append(head, ...makeUpRow(), renderSkipRow(), renderRestRow(), ...shortDayRow(), renderGeneralWarmup(shownNames, warmupWasOpen), list);
 }
 
 function toggleRecoveryCheck(id) {
@@ -1260,8 +1262,10 @@ function renderMaxDay() {
 
 function renderStreak() {
   const today = todayString();
-  const streak = currentStreak({ sets: allSets, skips, recoveryDates, trainingDays, trainingDaysSince: profile?.trainingDaysSince, today });
+  const streak = currentStreak({ sets: allSets, skips, recoveryDates, restDates, trainingDays, trainingDaysSince: profile?.trainingDaysSince, today });
   document.getElementById("streak").textContent = streakText(streak, allSets.some((set) => set.date === today));
+  const restCount = restDaysThisWeek({ restDates, setDates: allSets.map((set) => set.date), today });
+  document.getElementById("rest-count").textContent = `Rest days this week: ${restCount}`;
 }
 
 function renderBodyweight() {
@@ -1648,6 +1652,53 @@ function renderSkipRow() {
   return row;
 }
 
+function persistRestDates(nextRestDates) {
+  try {
+    saveRestDates(nextRestDates);
+    storageError.hidden = true;
+  } catch (error) {
+    showStorageError(error);
+  }
+  restDates = nextRestDates;
+}
+
+// A rest day only marks the date: the program stays where it is, so tomorrow offers the workout that was
+// due today. The change is applied to the rest days as they are in storage now, so another tab's mark is kept.
+function changeRestDay(change) {
+  let latest = restDates;
+  try {
+    latest = loadRestDates();
+  } catch {
+    // The saved list is unreadable, so this tab's copy is used.
+  }
+  persistRestDates(change(latest));
+  render();
+}
+
+// The Rest day button, or (once today is marked) a note with an Undo button. Hidden once a set is logged today,
+// because that day is trained, not rest.
+function renderRestRow() {
+  const today = todayString();
+  const row = document.createElement("div");
+  row.className = "alternate-row";
+  if (allSets.some((set) => set.date === today)) {
+    return row;
+  }
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn-alternate";
+  if (restDates.includes(today)) {
+    row.append(coachLine("alternate-note", "Today is marked as a rest day. Your workout stays next in line."));
+    button.textContent = "Undo rest day";
+    button.addEventListener("click", () => changeRestDay((latest) => withoutRestDate(latest, today)));
+  } else {
+    button.textContent = "Rest day";
+    button.addEventListener("click", () => changeRestDay((latest) => withRestDate(latest, today)));
+  }
+  row.append(button);
+  return row;
+}
+
 // Opening the app on a recovery day is remembered, so the calendar can mark it.
 function rememberRecoveryDay() {
   const today = todayString();
@@ -1809,6 +1860,7 @@ function start() {
     maxes = loadMaxes();
     skips = loadSkips();
     recoveryDates = loadRecoveryDates();
+    restDates = loadRestDates();
     recoveryChecks = loadRecoveryChecks(todayString());
   } catch (error) {
     showStorageError(error);
@@ -1864,7 +1916,7 @@ function start() {
   });
   setupCalendar({
     openButton: document.getElementById("open-calendar"),
-    getData: () => ({ sets: allSets, skips, recoveryDates, plannedDay }),
+    getData: () => ({ sets: allSets, skips, recoveryDates, restDates, plannedDay }),
     getToday: todayString,
   });
   setupHistory({

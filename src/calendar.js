@@ -32,14 +32,17 @@ export function monthLabel(year, month) {
   return `${MONTH_NAMES[month - 1]} ${year}`;
 }
 
-// "trained" if any set was logged that day, then "skipped", then "recovery", otherwise "none".
+// "trained" if any set was logged that day, then "skipped", then "rest" (a day you marked), then "recovery", otherwise "none".
 // A skip is saved as { date, from, next }; very old saves are bare date strings, so both count.
-export function dayStatus(date, sets, skips, recoveryDates) {
+export function dayStatus(date, sets, skips, recoveryDates, restDates = []) {
   if (sets.some((set) => set.date === date)) {
     return "trained";
   }
   if (skips.some((skip) => (typeof skip === "string" ? skip : skip.date) === date)) {
     return "skipped";
+  }
+  if (restDates.includes(date)) {
+    return "rest";
   }
   return recoveryDates.includes(date) ? "recovery" : "none";
 }

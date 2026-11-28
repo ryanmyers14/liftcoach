@@ -5,6 +5,7 @@
 
 import { isSavedBodyweight, isSavedGoalDate, isSavedGoalWeight } from "./bodyweight.js";
 import { isSavedLiftWeight, isSavedRepCount } from "./numbers.js";
+import { isRestDateText } from "./rest-days.js";
 
 const BACKUP_APP = "liftcoach";
 const BACKUP_VERSION = 1;
@@ -31,6 +32,7 @@ const SHAPES = {
   liftcoach_short_days_v1: (value) => isObject(value) && Object.values(value).every(isNumber),
   liftcoach_recovery_dates_v1: isList,
   liftcoach_recovery_checks_v1: isObject,
+  liftcoach_rest_dates_v1: (value) => isList(value) && value.every(isRestDateText),
   liftcoach_bodyweight_v1: (value) => isList(value) && value.every(isSavedBodyweight),
   liftcoach_bodyweight_goal_v1: isSavedGoalWeight,
   liftcoach_bodyweight_goal_date_v1: isSavedGoalDate,

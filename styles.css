@@ -1226,6 +1226,12 @@ button {
   color: var(--week-ink);
 }
 
+.calendar-day.calendar-rest {
+  background: var(--week-bg);
+  border: 2px dashed var(--week-edge);
+  color: var(--week-ink);
+}
+
 .calendar-day.calendar-today {
   box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
 }
@@ -1269,6 +1275,11 @@ button {
 .calendar-key.calendar-recovery {
   background: var(--week-bg);
   border-color: var(--week-edge);
+}
+
+.calendar-key.calendar-rest {
+  background: var(--week-bg);
+  border: 2px dashed var(--week-edge);
 }
 
 .calendar-detail {
