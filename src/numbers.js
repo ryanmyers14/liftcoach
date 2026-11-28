@@ -19,3 +19,11 @@ export const MAX_WEIGHT = 1500;
 export function isSavedLiftWeight(value) {
   return Number.isFinite(value) && value > 0 && value <= MAX_WEIGHT;
 }
+
+// The most reps the app accepts in one set.
+export const MAX_REPS_PER_SET = 100;
+
+// True for a rep count the log form could have saved: a whole number from 1 to MAX_REPS_PER_SET.
+export function isSavedRepCount(value) {
+  return Number.isInteger(value) && value >= 1 && value <= MAX_REPS_PER_SET;
+}

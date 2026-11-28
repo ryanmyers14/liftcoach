@@ -22,6 +22,14 @@ const BODYWEIGHT_GOAL_DATE_KEY = "liftcoach_bodyweight_goal_date_v1";
 
 export class StorageError extends Error {}
 
+// Saved values come from the browser's storage, so they can be of the wrong shape (a hand edit or an old
+// backup). These keep only what the app can use: an object's text values, and a list's text items.
+const isPlainObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const textEntries = (value) => (isPlainObject(value) ? Object.fromEntries(Object.entries(value).filter(([, entry]) => typeof entry === "string")) : {});
+
+const textItems = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
+
 export function loadSets() {
   try {
     const saved = localStorage.getItem(SETS_KEY);
@@ -66,7 +74,7 @@ export function saveProfile(profile) {
 export function loadSwaps(today) {
   try {
     const saved = JSON.parse(localStorage.getItem(SWAPS_KEY) ?? "null");
-    return saved !== null && saved.date === today ? saved.swaps : {};
+    return isPlainObject(saved) && saved.date === today ? textEntries(saved.swaps) : {};
   } catch {
     return {};
   }
@@ -83,7 +91,7 @@ export function saveSwaps(today, swaps) {
 // Permanent switches: { "<original exercise>": "<replacement>" }. They apply to every workout day.
 export function loadSavedSwaps() {
   try {
-    return JSON.parse(localStorage.getItem(SAVED_SWAPS_KEY) ?? "{}");
+    return textEntries(JSON.parse(localStorage.getItem(SAVED_SWAPS_KEY) ?? "{}"));
   } catch {
     return {};
   }
@@ -143,7 +151,7 @@ export function saveSkips(skips) {
 // Dates you opened the app on a recovery day. Each one counts as a step in the rotation.
 export function loadRecoveryDates() {
   try {
-    return JSON.parse(localStorage.getItem(RECOVERY_DATES_KEY) ?? "[]");
+    return textItems(JSON.parse(localStorage.getItem(RECOVERY_DATES_KEY) ?? "[]"));
   } catch {
     return [];
   }
@@ -162,7 +170,7 @@ export function saveRecoveryDates(dates) {
 export function loadRecoveryChecks(today) {
   try {
     const saved = JSON.parse(localStorage.getItem(RECOVERY_CHECKS_KEY) ?? "null");
-    return saved !== null && saved.date === today ? saved.done : [];
+    return isPlainObject(saved) && saved.date === today ? textItems(saved.done) : [];
   } catch {
     return [];
   }

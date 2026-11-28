@@ -4,7 +4,7 @@
 // The Light/Dark choice is a per-device setting and is not part of a backup.
 
 import { isSavedBodyweight, isSavedGoalDate, isSavedGoalWeight } from "./bodyweight.js";
-import { isSavedLiftWeight } from "./numbers.js";
+import { isSavedLiftWeight, isSavedRepCount } from "./numbers.js";
 
 const BACKUP_APP = "liftcoach";
 const BACKUP_VERSION = 1;
@@ -13,8 +13,10 @@ const isList = (value) => Array.isArray(value);
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
 
+// A saved set has to be one the log form could have saved, so a weight or rep count that no one could lift never
+// reaches the coach or the screen (1e308 lb would show as "e+308" everywhere).
 export const isSavedSet = (set) =>
-  isObject(set) && typeof set.exercise === "string" && set.exercise.trim() !== "" && isNumber(set.weight) && isNumber(set.reps) && typeof set.date === "string";
+  isObject(set) && typeof set.exercise === "string" && set.exercise.trim() !== "" && isSavedLiftWeight(set.weight) && isSavedRepCount(set.reps) && typeof set.date === "string";
 
 // The storage keys the app uses, each with a check that a backup's value has the right shape.
 // A value that fails its check would crash the app after an import, so the whole file is refused.
