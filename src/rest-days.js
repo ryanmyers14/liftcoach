@@ -21,13 +21,14 @@ export const withRestDate = (restDates, date) => (restDates.includes(date) ? res
 export const withoutRestDate = (restDates, date) => restDates.filter((restDate) => restDate !== date);
 
 // How many different days marked as rest fall in the week (Sunday to Saturday, like the Calendar) that
-// contains today. A day with sets logged on it is not counted, because that day was trained.
-export function restDaysThisWeek({ restDates, setDates, today }) {
+// contains today. A day with sets logged on it is not counted, because that day was trained, and neither is a
+// skipped day, which the Calendar shows as skipped.
+export function restDaysThisWeek({ restDates, setDates, skipDates = [], today }) {
   const [year, month, day] = today.split("-").map(Number);
   const sunday = new Date(year, month - 1, day - new Date(year, month - 1, day).getDay());
   const saturday = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + 6);
   const first = dateString(sunday);
   const last = dateString(saturday);
-  const trained = new Set(setDates);
-  return new Set(restDates.filter((date) => date >= first && date <= last && !trained.has(date))).size;
+  const notRest = new Set([...setDates, ...skipDates]);
+  return new Set(restDates.filter((date) => date >= first && date <= last && !notRest.has(date))).size;
 }

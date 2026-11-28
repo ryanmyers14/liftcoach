@@ -23,7 +23,7 @@ import { currentStreak, streakText } from "./streak.js";
 import { setupThemeToggle } from "./theme.js";
 import { tutorialFor } from "./tutorials.js";
 import { generalWarmup, warmupSets } from "./warmup.js";
-import { loadBodyweightGoal, loadBodyweightGoalDate, loadBodyweights, loadGoals, loadMaxes, loadProfile, loadRecoveryChecks, loadRecoveryDates, loadRestDates, loadSets, loadSavedSwaps, loadShortDays, loadShortToday, loadSkips, loadSwaps, newSetId, saveBodyweightGoal, saveBodyweightGoalDate, saveBodyweights, saveGoals, saveMaxes, saveProfile, saveRecoveryChecks, saveRecoveryDates, saveRestDates, saveSavedSwaps, saveSets, saveShortDays, saveShortToday, saveSkips, saveSwaps, SETS_KEY, todayString } from "./storage.js";
+import { loadBodyweightGoal, loadBodyweightGoalDate, loadBodyweights, loadGoals, loadMaxes, loadProfile, loadRecoveryChecks, loadRecoveryDates, loadRestDates, loadSets, loadSavedSwaps, loadShortDays, loadShortToday, loadSkips, loadSwaps, newSetId, saveBodyweightGoal, saveBodyweightGoalDate, saveBodyweights, saveGoals, saveMaxes, saveProfile, saveRecoveryChecks, saveRecoveryDates, saveRestDates, saveSavedSwaps, saveSets, saveShortDays, saveShortToday, saveSkips, saveSwaps, REST_DATES_KEY, SETS_KEY, todayString } from "./storage.js";
 
 // The service worker keeps browsers from running old copies of the app after an update.
 if ("serviceWorker" in navigator) {
@@ -1264,7 +1264,7 @@ function renderStreak() {
   const today = todayString();
   const streak = currentStreak({ sets: allSets, skips, recoveryDates, restDates, trainingDays, trainingDaysSince: profile?.trainingDaysSince, today });
   document.getElementById("streak").textContent = streakText(streak, allSets.some((set) => set.date === today));
-  const restCount = restDaysThisWeek({ restDates, setDates: allSets.map((set) => set.date), today });
+  const restCount = restDaysThisWeek({ restDates, setDates: allSets.map((set) => set.date), skipDates: skips.map((skip) => skip.date), today });
   document.getElementById("rest-count").textContent = `Rest days this week: ${restCount}`;
 }
 
@@ -1675,13 +1675,13 @@ function changeRestDay(change) {
   render();
 }
 
-// The Rest day button, or (once today is marked) a note with an Undo button. Hidden once a set is logged today,
-// because that day is trained, not rest.
+// The Rest day button, or (once today is marked) a note with an Undo button. Hidden once a set is logged or the
+// day is skipped today, because that day is trained or skipped, not rest.
 function renderRestRow() {
   const today = todayString();
   const row = document.createElement("div");
   row.className = "alternate-row";
-  if (allSets.some((set) => set.date === today)) {
+  if (allSets.some((set) => set.date === today) || skips.some((skip) => skip.date === today)) {
     return row;
   }
   const button = document.createElement("button");
@@ -1903,11 +1903,12 @@ function start() {
   document.getElementById("import-confirm-yes").addEventListener("click", confirmImport);
   document.getElementById("import-confirm-no").addEventListener("click", cancelImport);
   showBackupLoadedNotice();
-  // Sets logged or removed in another tab of the app show up here without a refresh.
+  // Sets logged or removed, and rest days marked or undone, in another tab of the app show up here without a refresh.
   window.addEventListener("storage", (event) => {
-    if (event.key === SETS_KEY || event.key === null) {
+    if (event.key === SETS_KEY || event.key === REST_DATES_KEY || event.key === null) {
       try {
         allSets = loadSets();
+        restDates = loadRestDates();
         render();
       } catch (error) {
         showStorageError(error);
