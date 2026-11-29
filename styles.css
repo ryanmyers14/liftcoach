@@ -1185,7 +1185,7 @@ button {
 
 .calendar-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
 }
 
@@ -1199,6 +1199,7 @@ button {
 
 .calendar-day {
   min-height: 44px;
+  padding: 0;
   border: 1.5px solid var(--line);
   border-radius: 8px;
   background: var(--bg);

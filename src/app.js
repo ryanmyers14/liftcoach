@@ -1582,7 +1582,7 @@ function openingDayIndex() {
   if (!isTrainingDate(today, trainingDays) && !usedToday) {
     return Math.max(0, program.findIndex((day) => day.recovery));
   }
-  return startDayIndex(skips, today, rotationIndex());
+  return startDayIndex(skips, today, rotationIndex(), program.length);
 }
 
 const REST_DAY = { name: "Rest", recovery: true, exercises: [] };
@@ -1622,7 +1622,7 @@ function undoSkip() {
   const lastIndex = skips.map((skip) => skip.date).lastIndexOf(todayString());
   const undone = skips[lastIndex];
   persistSkips(skips.filter((_, index) => index !== lastIndex));
-  selectedDayIndex = Number.isInteger(undone.from) ? undone.from : openingDayIndex();
+  selectedDayIndex = Number.isInteger(undone.from) && program[undone.from] !== undefined ? undone.from : openingDayIndex();
   skipNotice = null;
   render();
 }

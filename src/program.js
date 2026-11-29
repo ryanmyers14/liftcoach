@@ -365,8 +365,9 @@ export function startingWeights(answers) {
 
 // The day to show first today. A skip made today names the day it moved to ({ date, from, next }),
 // so skipping always lands on the day after the one you skipped; otherwise it is the rotation's day.
-export function startDayIndex(skips, today, rotationIndex) {
-  const skipsToday = skips.filter((skip) => skip.date === today && Number.isInteger(skip.next));
+// With dayCount (the number of days in the program), a saved skip that names a day outside the program is ignored.
+export function startDayIndex(skips, today, rotationIndex, dayCount = Infinity) {
+  const skipsToday = skips.filter((skip) => skip.date === today && Number.isInteger(skip.next) && skip.next >= 0 && skip.next < dayCount);
   return skipsToday.length === 0 ? rotationIndex : skipsToday[skipsToday.length - 1].next;
 }
 
