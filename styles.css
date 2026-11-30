@@ -570,6 +570,8 @@ button {
 }
 
 .body-views figure {
+  flex: 0 1 140px;
+  min-width: 0;
   margin: 0;
   text-align: center;
 }
@@ -580,7 +582,8 @@ button {
 }
 
 .body-view {
-  width: 140px;
+  width: 100%;
+  max-width: 140px;
   height: auto;
 }
 
