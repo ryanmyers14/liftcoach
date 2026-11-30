@@ -48,7 +48,10 @@ export function suggestNext(exercise, sets, experience) {
 const PLATEAU_SESSIONS = 3;
 // A deload drops the top weight by this fraction.
 const DELOAD_FRACTION = 0.9;
-// Time away from a lift: this many days or more eases back in with 10% less, and twice as many with 20% less.
+// Time away from a lift eases back in with lighter weight: 5% less from 14 days, 10% less from 21 days, and 20% less
+// from 42 days.
+const SHORT_AWAY_DAYS = 14;
+const SHORT_AWAY_FRACTION = 0.95;
 const AWAY_DAYS = 21;
 const LONG_AWAY_DAYS = 42;
 const LONG_AWAY_FRACTION = 0.8;
@@ -70,7 +73,7 @@ function deloadWeight(weight, fraction = DELOAD_FRACTION) {
 
 // What to lift next, from sessions of one exercise (each a list of { weight, reps }, oldest first). Normally this is
 // suggestNext for the latest session. After a plateau it suggests a lighter session instead, with deload: true.
-// daysAway (see daysSinceLastSession) is how long you have been away from this lift; at 21 days or more it suggests
+// daysAway (see daysSinceLastSession) is how long you have been away from this lift; at 14 days or more it suggests
 // easing back in with lighter weight, with easeBack: true, and that wins over a plateau. Returns null when there are
 // no sessions.
 export function suggestForExercise(exercise, sessions, experience, daysAway = null) {
@@ -78,9 +81,10 @@ export function suggestForExercise(exercise, sessions, experience, daysAway = nu
     return null;
   }
   const normal = suggestNext(exercise, sessions[sessions.length - 1], experience);
-  if (Number.isFinite(daysAway) && daysAway >= AWAY_DAYS) {
+  if (Number.isFinite(daysAway) && daysAway >= SHORT_AWAY_DAYS) {
     const lastTop = topWeightResult(sessions[sessions.length - 1]).weight;
-    const easedWeight = deloadWeight(lastTop, daysAway >= LONG_AWAY_DAYS ? LONG_AWAY_FRACTION : DELOAD_FRACTION);
+    const fraction = daysAway >= LONG_AWAY_DAYS ? LONG_AWAY_FRACTION : daysAway >= AWAY_DAYS ? DELOAD_FRACTION : SHORT_AWAY_FRACTION;
+    const easedWeight = deloadWeight(lastTop, fraction);
     if (easedWeight !== null) {
       const minReps = repRangeFor(exercise)[0];
       return {
