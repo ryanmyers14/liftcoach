@@ -1,5 +1,5 @@
 import { chartPoints, goalRows, loggedExercises, nextGoalOffer, reachEstimate, reachLines, weightHistory } from "./goals.js";
-import { lastSession, lastTimeText, recentSessions, suggestForExercise, workingWeightToday } from "./coach.js";
+import { daysSinceLastSession, lastSession, lastTimeText, recentSessions, suggestForExercise, workingWeightToday } from "./coach.js";
 import { MAX_LIFTS, estimatedMax, isMaxLift, latestMax, maxIsDue, maxRampSets, withNewMax } from "./maxes.js";
 import { MUSCLES, alternatesFor, repRangeFor, restFor, swapState, tempoFor } from "./exercises.js";
 import { buildProgram, startDayIndex, startingWeights, weeklyMuscleSets, withDefaults } from "./program.js";
@@ -233,7 +233,8 @@ function coachAdvice(exercise) {
     return startingAdvice(exercise);
   }
   const latestDate = sets.reduce((latest, set) => (set.date > latest ? set.date : latest), "");
-  const suggestion = suggestForExercise(exercise, recentSessions(sets, exercise), profile?.experience);
+  const sessions = recentSessions(sets, exercise);
+  const suggestion = suggestForExercise(exercise, sessions, profile?.experience, daysSinceLastSession(sessions, todayString()));
   return { suggestion, label: latestDate === todayString() ? "Next time" : "Today's target" };
 }
 
@@ -265,7 +266,7 @@ function renderCoach() {
 
   const { suggestion, label } = advice;
   coachCard.append(
-    coachLine("coach-label", `Coach · ${label}${suggestion.deload ? " · Lighter session" : ""}`),
+    coachLine("coach-label", `Coach · ${label}${suggestion.deload ? " · Lighter session" : ""}${suggestion.easeBack ? " · Easing back in" : ""}`),
     coachLine("coach-target", `${suggestion.weight} lb × ${suggestion.reps}+ reps`),
     coachLine("coach-reason", suggestion.reason),
     coachLine("coach-reason coach-extra", `Rep range ${repRangeFor(exercise).join(" to ")} · Rest ${restFor(exercise)}`),

@@ -48,6 +48,10 @@ export function suggestNext(exercise, sets, experience) {
 const PLATEAU_SESSIONS = 3;
 // A deload drops the top weight by this fraction.
 const DELOAD_FRACTION = 0.9;
+// Time away from a lift: this many days or more eases back in with 10% less, and twice as many with 20% less.
+const AWAY_DAYS = 21;
+const LONG_AWAY_DAYS = 42;
+const LONG_AWAY_FRACTION = 0.8;
 
 // The top weight of one session and the fewest reps on any set at that weight.
 function topWeightResult(sets) {
@@ -57,21 +61,36 @@ function topWeightResult(sets) {
 
 // The weight for a lighter session: 10% less, rounded to a plate step (5 lb from 100 lb up, 2.5 lb below that) and
 // always at least one step lighter, so a light lift does not round back to the same weight. Null when that would be zero.
-function deloadWeight(weight) {
+function deloadWeight(weight, fraction = DELOAD_FRACTION) {
   const step = weight >= 100 ? 5 : 2.5;
-  const rounded = Math.round((weight * DELOAD_FRACTION) / step) * step;
+  const rounded = Math.round((weight * fraction) / step) * step;
   const lighter = rounded < weight ? rounded : weight - step;
   return lighter > 0 ? lighter : null;
 }
 
 // What to lift next, from sessions of one exercise (each a list of { weight, reps }, oldest first). Normally this is
 // suggestNext for the latest session. After a plateau it suggests a lighter session instead, with deload: true.
-// Returns null when there are no sessions.
-export function suggestForExercise(exercise, sessions, experience) {
+// daysAway (see daysSinceLastSession) is how long you have been away from this lift; at 21 days or more it suggests
+// easing back in with lighter weight, with easeBack: true, and that wins over a plateau. Returns null when there are
+// no sessions.
+export function suggestForExercise(exercise, sessions, experience, daysAway = null) {
   if (sessions.length === 0) {
     return null;
   }
   const normal = suggestNext(exercise, sessions[sessions.length - 1], experience);
+  if (Number.isFinite(daysAway) && daysAway >= AWAY_DAYS) {
+    const lastTop = topWeightResult(sessions[sessions.length - 1]).weight;
+    const easedWeight = deloadWeight(lastTop, daysAway >= LONG_AWAY_DAYS ? LONG_AWAY_FRACTION : DELOAD_FRACTION);
+    if (easedWeight !== null) {
+      const minReps = repRangeFor(exercise)[0];
+      return {
+        weight: easedWeight,
+        reps: minReps,
+        easeBack: true,
+        reason: `It's been ${daysAway} days since your last ${exercise} session. Ease back in at ${easedWeight} lb and aim for ${minReps} reps.`,
+      };
+    }
+  }
   if (sessions.length < PLATEAU_SESSIONS) {
     return normal;
   }
@@ -89,6 +108,20 @@ export function suggestForExercise(exercise, sessions, experience) {
     deload: true,
     reason: `You've been stuck at ${results[0].weight} lb for ${PLATEAU_SESSIONS} sessions (${results.map((result) => result.reps).join(", ")} reps). Take a lighter session at ${lighter} lb and aim for ${minReps} reps, then build back up.`,
   };
+}
+
+// How many calendar days ago the latest of these sessions was (each a list of sets with a "YYYY-MM-DD" date, oldest
+// first), or null when there is nothing to say: no sessions, a session today or later, or a date that cannot be read.
+export function daysSinceLastSession(sessions, today) {
+  if (sessions.length === 0) {
+    return null;
+  }
+  const toDay = (date) => {
+    const [year, month, day] = String(date).split("-").map(Number);
+    return Date.UTC(year, month - 1, day) / 86400000;
+  };
+  const days = toDay(today) - toDay(sessions[sessions.length - 1][0].date);
+  return Number.isInteger(days) && days > 0 ? days : null;
 }
 
 // The sessions for one exercise, oldest first, each a list of its sets. With before ("YYYY-MM-DD"), only days
@@ -122,7 +155,7 @@ export function lastSession(sets, exercise, today) {
 // weight" for next time, while you still have sets to do at today's weight.
 export function workingWeightToday(sets, exercise, today, experience, startingWeight) {
   const sessions = recentSessions(sets, exercise, today);
-  return sessions.length === 0 ? startingWeight : suggestForExercise(exercise, sessions, experience).weight;
+  return sessions.length === 0 ? startingWeight : suggestForExercise(exercise, sessions, experience, daysSinceLastSession(sessions, today)).weight;
 }
 
 // For example "Last time (Oct 12): 185 × 8, 185 × 7".
