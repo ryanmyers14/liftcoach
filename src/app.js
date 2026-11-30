@@ -9,7 +9,7 @@ import { MAX_REPS_PER_SET, MAX_WEIGHT, parseNumber, parseWeight } from "./number
 import { startQuiz } from "./quiz.js";
 import { renderBodyMap } from "./bodymap.js";
 import { MAX_BODYWEIGHT, MIN_BODYWEIGHT, bodyweightChartPoints, bodyweightDateMarks, bodyweightGoalPoint, bodyweightGoalY, bodyweightScale, goalSummaryLines, isSavedGoalDate, parseBodyweight, shortDateLabel, shownBodyweight, withBodyweight } from "./bodyweight.js";
-import { applyBackup, backupFileName, buildBackup, parseBackup } from "./backup.js";
+import { applyBackup, backupFileName, backupMadeOn, buildBackup, parseBackup } from "./backup.js";
 import { readableDate } from "./calendar.js";
 import { setupCalendar } from "./calendar-view.js";
 import { setupHistory } from "./history-view.js";
@@ -152,7 +152,8 @@ async function importData(file) {
       showBackupMessage(result.message, true);
       return;
     }
-    const madeOn = result.exportedAt === null ? "" : ` made on ${result.exportedAt.slice(0, 10)}`;
+    const madeOnDate = backupMadeOn(result.exportedAt);
+    const madeOn = madeOnDate === null ? "" : ` made on ${madeOnDate}`;
     pendingImport = result.data;
     importConfirmText.textContent = `Replace everything saved on this device with the backup${madeOn}? Your current sets, goals, bodyweight, and setup will be overwritten.`;
     importConfirm.hidden = false;

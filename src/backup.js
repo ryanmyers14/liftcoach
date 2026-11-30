@@ -93,6 +93,27 @@ export function parseBackup(text) {
   return { ok: true, data, exportedAt: typeof backup.exportedAt === "string" ? backup.exportedAt : null };
 }
 
+// The date a backup was made, as "YYYY-MM-DD" in your own time zone, from the timestamp the file records (an export
+// at 9:30 pm has a UTC date that is already tomorrow). A plain date is used as it is. Null for anything that is not a
+// real date between 2000 and 2100, so a hand-edited file never puts nonsense in the question.
+export function backupMadeOn(exportedAt) {
+  if (typeof exportedAt !== "string") {
+    return null;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(exportedAt)) {
+    return isRestDateText(exportedAt) && exportedAt >= "2000" && exportedAt < "2101" ? exportedAt : null;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(exportedAt)) {
+    return null;
+  }
+  const when = new Date(exportedAt);
+  if (Number.isNaN(when.getTime()) || when.getFullYear() < 2000 || when.getFullYear() > 2100) {
+    return null;
+  }
+  const pad = (number) => String(number).padStart(2, "0");
+  return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}`;
+}
+
 // Replaces everything the app has saved with the backup's data. Keys the backup does not have are
 // cleared, so the device ends up exactly as it was when the backup was made.
 export function applyBackup(storage, data) {
