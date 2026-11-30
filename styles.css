@@ -1236,6 +1236,80 @@ button {
   color: var(--week-ink);
 }
 
+.week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 6px 0 5px;
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.week-day-name {
+  font-size: 12px;
+}
+
+.week-day-number {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.week-day-mark {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10px;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.week-day.week-trained {
+  background: var(--sets-edge);
+  border-color: var(--sets-edge);
+  color: var(--surface);
+}
+
+.week-day.week-skipped {
+  background: var(--coach-bg);
+  border-color: var(--coach-edge);
+  color: var(--coach-ink);
+}
+
+.week-day.week-rest {
+  background: var(--week-bg);
+  border: 2px dashed var(--week-edge);
+  color: var(--week-ink);
+}
+
+.week-day.week-missed,
+.week-day.week-off {
+  color: var(--text-muted);
+}
+
+.week-day.week-off {
+  border-style: dashed;
+}
+
+.week-day.week-today {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
+}
+
+.week-strip-summary {
+  margin: 10px 0 0;
+  font-weight: 600;
+}
+
 .calendar-day.calendar-today {
   box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
 }

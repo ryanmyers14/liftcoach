@@ -10,6 +10,7 @@ import { startQuiz } from "./quiz.js";
 import { renderBodyMap } from "./bodymap.js";
 import { MAX_BODYWEIGHT, MIN_BODYWEIGHT, bodyweightChartPoints, bodyweightDateMarks, bodyweightGoalPoint, bodyweightGoalY, bodyweightScale, goalSummaryLines, isSavedGoalDate, parseBodyweight, shortDateLabel, shownBodyweight, withBodyweight } from "./bodyweight.js";
 import { applyBackup, backupFileName, buildBackup, parseBackup } from "./backup.js";
+import { readableDate } from "./calendar.js";
 import { setupCalendar } from "./calendar-view.js";
 import { setupHistory } from "./history-view.js";
 import { startSessionEditor } from "./session-editor.js";
@@ -20,6 +21,7 @@ import { planSummary } from "./plan.js";
 import { daysChangedOn, isTrainingDate, plannedWorkoutIndex, skippedWorkoutToOffer, trainingDaysFor, weekdayOf, workoutSlotFor } from "./schedule.js";
 import { restDaysThisWeek, withRestDate, withoutRestDate } from "./rest-days.js";
 import { currentStreak, streakText } from "./streak.js";
+import { WEEK_MARKS, weekDays, weekSummary } from "./week-view.js";
 import { setupThemeToggle } from "./theme.js";
 import { tutorialFor } from "./tutorials.js";
 import { generalWarmup, warmupSets } from "./warmup.js";
@@ -1268,6 +1270,41 @@ function renderStreak() {
   document.getElementById("rest-count").textContent = `Rest days this week: ${restCount}`;
 }
 
+// The This week strip: one box for each day from Sunday to Saturday, marked trained, skipped, rest, planned, missed, or off.
+function renderWeekStrip() {
+  const days = weekDays({
+    today: todayString(),
+    setDates: allSets.map((set) => set.date),
+    skips,
+    restDates,
+    trainingDays,
+    trainingDaysSince: profile?.trainingDaysSince,
+    plannedName: (date) => {
+      const day = plannedDay(date);
+      return day === null || day.recovery ? null : day.name;
+    },
+  });
+  const boxes = days.map((day) => {
+    const mark = WEEK_MARKS[day.status];
+    const box = document.createElement("li");
+    box.className = `week-day week-${day.status}${day.isToday ? " week-today" : ""}`;
+    box.setAttribute("aria-label", `${readableDate(day.date)}: ${mark.words}${day.planned === null ? "" : ` (${day.planned})`}${day.isToday ? " (today)" : ""}`);
+    const name = document.createElement("span");
+    name.className = "week-day-name";
+    name.textContent = day.weekday;
+    const number = document.createElement("span");
+    number.className = "week-day-number";
+    number.textContent = String(day.dayOfMonth);
+    const label = document.createElement("span");
+    label.className = "week-day-mark";
+    label.textContent = mark.short;
+    box.append(name, number, label);
+    return box;
+  });
+  document.getElementById("week-strip-days").replaceChildren(...boxes);
+  document.getElementById("week-strip-summary").textContent = weekSummary(days, trainingDays.length > 0);
+}
+
 function renderBodyweight() {
   const shown = shownBodyweight(bodyweights, profile?.bodyweight);
   if (shown === null) {
@@ -1432,6 +1469,7 @@ function handleBodyweightSubmit(event) {
 
 function render() {
   renderStreak();
+  renderWeekStrip();
   renderWorkout();
   renderMaxDay();
   renderGoals();
