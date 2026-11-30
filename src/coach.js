@@ -44,6 +44,66 @@ export function suggestNext(exercise, sets, experience) {
   };
 }
 
+// A plateau: this many sessions in a row at the same top weight, with the weakest top-weight set never gaining a rep.
+const PLATEAU_SESSIONS = 3;
+// A deload drops the top weight by this fraction.
+const DELOAD_FRACTION = 0.9;
+
+// The top weight of one session and the fewest reps on any set at that weight.
+function topWeightResult(sets) {
+  const weight = Math.max(...sets.map((set) => set.weight));
+  return { weight, reps: Math.min(...sets.filter((set) => set.weight === weight).map((set) => set.reps)) };
+}
+
+// The weight for a lighter session: 10% less, rounded to a plate step (5 lb from 100 lb up, 2.5 lb below that) and
+// always at least one step lighter, so a light lift does not round back to the same weight. Null when that would be zero.
+function deloadWeight(weight) {
+  const step = weight >= 100 ? 5 : 2.5;
+  const rounded = Math.round((weight * DELOAD_FRACTION) / step) * step;
+  const lighter = rounded < weight ? rounded : weight - step;
+  return lighter > 0 ? lighter : null;
+}
+
+// What to lift next, from sessions of one exercise (each a list of { weight, reps }, oldest first). Normally this is
+// suggestNext for the latest session. After a plateau it suggests a lighter session instead, with deload: true.
+// Returns null when there are no sessions.
+export function suggestForExercise(exercise, sessions, experience) {
+  if (sessions.length === 0) {
+    return null;
+  }
+  const normal = suggestNext(exercise, sessions[sessions.length - 1], experience);
+  if (sessions.length < PLATEAU_SESSIONS) {
+    return normal;
+  }
+  const results = sessions.slice(-PLATEAU_SESSIONS).map(topWeightResult);
+  const [minReps, maxReps] = repRangeFor(exercise);
+  const sameWeight = results.every((result) => result.weight === results[0].weight);
+  const noProgress = results.every((result, index) => index === 0 || result.reps <= results[index - 1].reps);
+  const lighter = deloadWeight(results[0].weight);
+  if (!sameWeight || !noProgress || results[PLATEAU_SESSIONS - 1].reps >= maxReps || lighter === null) {
+    return normal;
+  }
+  return {
+    weight: lighter,
+    reps: minReps,
+    deload: true,
+    reason: `You've been stuck at ${results[0].weight} lb for ${PLATEAU_SESSIONS} sessions (${results.map((result) => result.reps).join(", ")} reps). Take a lighter session at ${lighter} lb and aim for ${minReps} reps, then build back up.`,
+  };
+}
+
+// The sessions for one exercise, oldest first, each a list of its sets. With before ("YYYY-MM-DD"), only days
+// earlier than that day. sets: every saved set as { exercise, weight, reps, date }.
+export function recentSessions(sets, exercise, before) {
+  const wanted = exercise.trim().toLowerCase();
+  const days = new Map();
+  for (const set of sets) {
+    if (set.exercise.toLowerCase() === wanted && (before === undefined || set.date < before)) {
+      days.set(set.date, [...(days.get(set.date) ?? []), set]);
+    }
+  }
+  return [...days.keys()].sort().map((date) => days.get(date));
+}
+
 // The most recent session for an exercise before today, as { date, sets }, or null if there is none.
 // sets: every saved set as { exercise, weight, reps, date }; dates are "YYYY-MM-DD".
 export function lastSession(sets, exercise, today) {
@@ -56,13 +116,13 @@ export function lastSession(sets, exercise, today) {
   return { date, sets: earlier.filter((set) => set.date === date) };
 }
 
-// The weight you are working at today, which stays the same all session: what the coach suggested from your last
-// session before today, or startingWeight (the setup quiz's estimate, or null) when you have no earlier session.
+// The weight you are working at today, which stays the same all session: what the coach suggested from your sessions
+// before today (a lighter weight after a plateau), or startingWeight (the setup quiz's estimate, or null) when you have no earlier session.
 // Sets logged today are left out on purpose, because one set at the top of the rep range would already say "add
 // weight" for next time, while you still have sets to do at today's weight.
 export function workingWeightToday(sets, exercise, today, experience, startingWeight) {
-  const session = lastSession(sets, exercise, today);
-  return session === null ? startingWeight : suggestNext(exercise, session.sets, experience).weight;
+  const sessions = recentSessions(sets, exercise, today);
+  return sessions.length === 0 ? startingWeight : suggestForExercise(exercise, sessions, experience).weight;
 }
 
 // For example "Last time (Oct 12): 185 × 8, 185 × 7".
