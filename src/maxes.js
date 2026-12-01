@@ -1,7 +1,14 @@
 // Max days: once a month, each core lift gets a chance to test a true one-rep max,
 // so you can measure real progress instead of only chasing reps.
 
+import { isSavedLiftWeight } from "./numbers.js";
+import { isRestDateText } from "./rest-days.js";
+
 export const MAX_LIFTS = ["Bench press", "Back squat", "Deadlift"];
+
+// A saved max the app could have written: a lift name, a weight someone could lift, and a real "YYYY-MM-DD" date.
+export const isSavedMax = (max) =>
+  typeof max === "object" && max !== null && typeof max.exercise === "string" && max.exercise.trim() !== "" && isSavedLiftWeight(max.weight) && isRestDateText(max.date);
 
 const DAYS_BETWEEN_MAXES = 28;
 

@@ -15,6 +15,15 @@ export function restEnd(exercise, now) {
   return now + restSeconds(exercise) * 1000;
 }
 
+// The longest a rest timer can legitimately run: a long rest plus plenty of +30 sec taps.
+const LONGEST_REST_MS = 20 * 60 * 1000;
+
+// If the clock was set back during a rest, the end is suddenly far away (hours or years); start the rest again from
+// now instead of counting down from nonsense.
+export function steadyEnd(end, now, exercise) {
+  return end - now > LONGEST_REST_MS ? restEnd(exercise, now) : end;
+}
+
 export function secondsLeft(end, now) {
   return Math.max(0, Math.ceil((end - now) / 1000));
 }

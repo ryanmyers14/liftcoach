@@ -2,6 +2,7 @@
 // { id, exercise, weight, reps, date } where date is local "YYYY-MM-DD".
 
 import { isSavedSet } from "./backup.js";
+import { isSavedMax } from "./maxes.js";
 import { isRestDateText } from "./rest-days.js";
 import { isSavedBodyweight, isSavedGoalDate, isSavedGoalWeight } from "./bodyweight.js";
 import { isSavedLiftWeight } from "./numbers.js";
@@ -226,7 +227,9 @@ export function saveRecoveryChecks(today, done) {
 // One-rep maxes you have tested: [{ exercise, weight, date }].
 export function loadMaxes() {
   try {
-    return JSON.parse(localStorage.getItem(MAXES_KEY) ?? "[]");
+    const saved = JSON.parse(localStorage.getItem(MAXES_KEY) ?? "[]");
+    // Only well-formed maxes are kept, so a damaged value cannot crash the max card.
+    return Array.isArray(saved) ? saved.filter(isSavedMax) : [];
   } catch {
     return [];
   }

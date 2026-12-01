@@ -4,6 +4,7 @@
 // The Light/Dark choice is a per-device setting and is not part of a backup.
 
 import { isSavedBodyweight, isSavedGoalDate, isSavedGoalWeight } from "./bodyweight.js";
+import { isSavedMax } from "./maxes.js";
 import { isSavedLiftWeight, isSavedRepCount } from "./numbers.js";
 import { isRestDateText } from "./rest-days.js";
 
@@ -27,7 +28,7 @@ const SHAPES = {
   liftcoach_swaps_v1: isObject,
   liftcoach_saved_swaps_v1: isObject,
   liftcoach_goals_v1: (value) => isObject(value) && Object.values(value).every(isSavedLiftWeight),
-  liftcoach_maxes_v1: isList,
+  liftcoach_maxes_v1: (value) => isList(value) && value.every(isSavedMax),
   liftcoach_skips_v1: isList,
   liftcoach_short_days_v1: (value) => isObject(value) && Object.values(value).every(isNumber),
   liftcoach_recovery_dates_v1: isList,

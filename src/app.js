@@ -4,7 +4,7 @@ import { MAX_LIFTS, estimatedMax, isMaxLift, latestMax, maxIsDue, maxRampSets, w
 import { MUSCLES, alternatesFor, repRangeFor, restFor, swapState, tempoFor } from "./exercises.js";
 import { buildProgram, startDayIndex, startingWeights, weeklyMuscleSets, withDefaults } from "./program.js";
 import { RECOVERY_CHECKLIST, alternateStretchesFor, muscleRecovery, previousWorkout, stretchNamed, stretchesFor, withRecoveryDays } from "./recovery.js";
-import { extendedEnd, formatClock, restEnd, secondsLeft } from "./rest.js";
+import { extendedEnd, formatClock, restEnd, secondsLeft, steadyEnd } from "./rest.js";
 import { MAX_REPS_PER_SET, MAX_WEIGHT, parseNumber, parseWeight } from "./numbers.js";
 import { startQuiz } from "./quiz.js";
 import { renderBodyMap } from "./bodymap.js";
@@ -1591,6 +1591,7 @@ function stopRestTimer() {
 }
 
 function drawRestTimer() {
+  restTimer.end = steadyEnd(restTimer.end, Date.now(), restTimer.exercise);
   const left = secondsLeft(restTimer.end, Date.now());
   const done = left === 0;
   if (done && !restTimer.buzzed) {
