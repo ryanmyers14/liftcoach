@@ -21,11 +21,12 @@ import { planSummary } from "./plan.js";
 import { daysChangedOn, isTrainingDate, plannedWorkoutIndex, skippedWorkoutToOffer, trainingDaysFor, weekdayOf, workoutSlotFor } from "./schedule.js";
 import { restDaysThisWeek, withRestDate, withoutRestDate } from "./rest-days.js";
 import { currentStreak, streakText } from "./streak.js";
+import { backupStatusText, daysSinceBackup, nudgeText, shouldNudge } from "./backup-reminder.js";
 import { WEEK_MARKS, weekDays, weekSummary } from "./week-view.js";
 import { setupThemeToggle } from "./theme.js";
 import { tutorialFor } from "./tutorials.js";
 import { generalWarmup, warmupSets } from "./warmup.js";
-import { loadBodyweightGoal, loadBodyweightGoalDate, loadBodyweights, loadGoals, loadMaxes, loadProfile, loadRecoveryChecks, loadRecoveryDates, loadRestDates, loadSets, loadSavedSwaps, loadShortDays, loadShortToday, loadSkips, loadSwaps, newSetId, saveBodyweightGoal, saveBodyweightGoalDate, saveBodyweights, saveGoals, saveMaxes, saveProfile, saveRecoveryChecks, saveRecoveryDates, saveRestDates, saveSavedSwaps, saveSets, saveShortDays, saveShortToday, saveSkips, saveSwaps, REST_DATES_KEY, SETS_KEY, todayString } from "./storage.js";
+import { loadBodyweightGoal, loadBodyweightGoalDate, loadBodyweights, loadGoals, loadLastBackup, loadMaxes, loadProfile, loadRecoveryChecks, loadRecoveryDates, loadRestDates, loadSets, loadSavedSwaps, loadShortDays, loadShortToday, loadSkips, loadSwaps, newSetId, saveBodyweightGoal, saveBodyweightGoalDate, saveBodyweights, saveGoals, saveLastBackup, saveMaxes, saveProfile, saveRecoveryChecks, saveRecoveryDates, saveRestDates, saveSavedSwaps, saveSets, saveShortDays, saveShortToday, saveSkips, saveSwaps, LAST_BACKUP_KEY, REST_DATES_KEY, SETS_KEY, todayString } from "./storage.js";
 
 // The service worker keeps browsers from running old copies of the app after an update.
 if ("serviceWorker" in navigator) {
@@ -116,6 +117,15 @@ function showStorageError(error) {
   storageError.hidden = false;
 }
 
+// The Last backup line beside Export data, and the nudge at the top of the page when a backup is overdue.
+function renderBackupReminder() {
+  const days = daysSinceBackup(loadLastBackup(), todayString());
+  document.getElementById("backup-status").textContent = backupStatusText(days);
+  const nudge = document.getElementById("backup-nudge");
+  nudge.hidden = !shouldNudge(days, allSets.length);
+  document.getElementById("backup-nudge-text").textContent = nudgeText(days);
+}
+
 function showBackupMessage(text, isError) {
   backupMessage.textContent = text;
   backupMessage.classList.toggle("error", isError);
@@ -138,6 +148,12 @@ function exportData() {
     link.remove();
     URL.revokeObjectURL(url);
     showBackupMessage("Backup saved to your downloads. Keep the file somewhere safe.", false);
+    try {
+      saveLastBackup(todayString());
+    } catch {
+      // The backup file was still saved; the reminder just keeps its old date.
+    }
+    renderBackupReminder();
   } catch {
     showBackupMessage("Could not make a backup. Your browser may be blocking storage.", true);
   }
@@ -1471,6 +1487,7 @@ function handleBodyweightSubmit(event) {
 function render() {
   renderStreak();
   renderWeekStrip();
+  renderBackupReminder();
   renderWorkout();
   renderMaxDay();
   renderGoals();
@@ -1931,6 +1948,7 @@ function start() {
   lengthButton.addEventListener("click", openSessionEditor);
   document.getElementById("clear-short-days").addEventListener("click", clearShortDays);
   exportButton.addEventListener("click", exportData);
+  document.getElementById("backup-nudge-button").addEventListener("click", exportData);
   importButton.addEventListener("click", () => importFile.click());
   importFile.addEventListener("change", () => {
     const [file] = importFile.files;
@@ -1944,7 +1962,7 @@ function start() {
   showBackupLoadedNotice();
   // Sets logged or removed, and rest days marked or undone, in another tab of the app show up here without a refresh.
   window.addEventListener("storage", (event) => {
-    if (event.key === SETS_KEY || event.key === REST_DATES_KEY || event.key === null) {
+    if (event.key === SETS_KEY || event.key === REST_DATES_KEY || event.key === LAST_BACKUP_KEY || event.key === null) {
       try {
         allSets = loadSets();
         restDates = loadRestDates();

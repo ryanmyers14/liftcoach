@@ -37,6 +37,11 @@
     <section id="session-editor" class="card" hidden></section>
 
     <div id="tracker" hidden>
+    <section id="backup-nudge" class="card backup-nudge" role="status" hidden>
+      <p id="backup-nudge-text"></p>
+      <button id="backup-nudge-button" type="button" class="btn-primary">Back up now</button>
+    </section>
+
     <p class="calendar-row">
       <button id="open-calendar" type="button" class="btn-secondary">Calendar</button>
       <button id="open-history" type="button" class="btn-secondary">History</button>
@@ -174,6 +179,7 @@
         <button id="import-confirm-no" type="button" class="btn-secondary">Cancel</button>
       </div>
     </div>
+    <p id="backup-status" class="setup-footer backup-status"></p>
     <p id="backup-message" class="form-message setup-footer" aria-live="polite"></p>
     </div>
   </main>

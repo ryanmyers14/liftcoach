@@ -1091,6 +1091,26 @@ button {
   color: var(--text);
 }
 
+.backup-nudge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  border-color: var(--accent);
+}
+
+.backup-nudge p {
+  flex: 1 1 200px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.backup-status {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
 .import-confirm {
   margin: 14px 0 0;
 }
