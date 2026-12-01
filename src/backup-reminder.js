@@ -35,8 +35,10 @@ export function backupStatusText(days) {
   return `Last backup: ${days} ${days === 1 ? "day" : "days"} ago`;
 }
 
-export function shouldNudge(days, setCount) {
-  return Number.isInteger(setCount) && setCount >= NUDGE_MIN_SETS && (days === null || days >= NUDGE_AFTER_DAYS);
+// closedOn is the day you tapped Close on the nudge: it stays hidden for the rest of that day and comes back tomorrow.
+export function shouldNudge(days, setCount, closedOn = null, today = null) {
+  const due = Number.isInteger(setCount) && setCount >= NUDGE_MIN_SETS && (days === null || days >= NUDGE_AFTER_DAYS);
+  return due && !(closedOn !== null && closedOn === today);
 }
 
 export function nudgeText(days) {

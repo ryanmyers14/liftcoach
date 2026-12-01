@@ -26,7 +26,7 @@ import { WEEK_MARKS, weekDays, weekSummary } from "./week-view.js";
 import { setupThemeToggle } from "./theme.js";
 import { tutorialFor } from "./tutorials.js";
 import { generalWarmup, warmupSets } from "./warmup.js";
-import { loadBodyweightGoal, loadBodyweightGoalDate, loadBodyweights, loadGoals, loadLastBackup, loadMaxes, loadProfile, loadRecoveryChecks, loadRecoveryDates, loadRestDates, loadSets, loadSavedSwaps, loadShortDays, loadShortToday, loadSkips, loadSwaps, newSetId, saveBodyweightGoal, saveBodyweightGoalDate, saveBodyweights, saveGoals, saveLastBackup, saveMaxes, saveProfile, saveRecoveryChecks, saveRecoveryDates, saveRestDates, saveSavedSwaps, saveSets, saveShortDays, saveShortToday, saveSkips, saveSwaps, LAST_BACKUP_KEY, REST_DATES_KEY, SETS_KEY, todayString } from "./storage.js";
+import { loadBodyweightGoal, loadBodyweightGoalDate, loadBodyweights, loadGoals, loadLastBackup, loadMaxes, loadNudgeClosed, loadProfile, loadRecoveryChecks, loadRecoveryDates, loadRestDates, loadSets, loadSavedSwaps, loadShortDays, loadShortToday, loadSkips, loadSwaps, newSetId, saveBodyweightGoal, saveBodyweightGoalDate, saveBodyweights, saveGoals, saveLastBackup, saveMaxes, saveNudgeClosed, saveProfile, saveRecoveryChecks, saveRecoveryDates, saveRestDates, saveSavedSwaps, saveSets, saveShortDays, saveShortToday, saveSkips, saveSwaps, LAST_BACKUP_KEY, NUDGE_CLOSED_KEY, REST_DATES_KEY, SETS_KEY, todayString } from "./storage.js";
 
 // The service worker keeps browsers from running old copies of the app after an update.
 if ("serviceWorker" in navigator) {
@@ -119,11 +119,22 @@ function showStorageError(error) {
 
 // The Last backup line beside Export data, and the nudge at the top of the page when a backup is overdue.
 function renderBackupReminder() {
-  const days = daysSinceBackup(loadLastBackup(), todayString());
+  const today = todayString();
+  const days = daysSinceBackup(loadLastBackup(), today);
   document.getElementById("backup-status").textContent = backupStatusText(days);
   const nudge = document.getElementById("backup-nudge");
-  nudge.hidden = !shouldNudge(days, allSets.length);
+  nudge.hidden = !shouldNudge(days, allSets.length, loadNudgeClosed(), today);
   document.getElementById("backup-nudge-text").textContent = nudgeText(days);
+}
+
+// Closing the nudge hides it for the rest of today; it comes back tomorrow if you still have not backed up.
+function closeBackupNudge() {
+  try {
+    saveNudgeClosed(todayString());
+  } catch (error) {
+    showStorageError(error);
+  }
+  document.getElementById("backup-nudge").hidden = true;
 }
 
 function showBackupMessage(text, isError) {
@@ -1950,6 +1961,7 @@ function start() {
   document.getElementById("clear-short-days").addEventListener("click", clearShortDays);
   exportButton.addEventListener("click", exportData);
   document.getElementById("backup-nudge-button").addEventListener("click", exportData);
+  document.getElementById("backup-nudge-close").addEventListener("click", closeBackupNudge);
   importButton.addEventListener("click", () => importFile.click());
   importFile.addEventListener("change", () => {
     const [file] = importFile.files;
@@ -1963,7 +1975,7 @@ function start() {
   showBackupLoadedNotice();
   // Sets logged or removed, and rest days marked or undone, in another tab of the app show up here without a refresh.
   window.addEventListener("storage", (event) => {
-    if (event.key === SETS_KEY || event.key === REST_DATES_KEY || event.key === LAST_BACKUP_KEY || event.key === null) {
+    if (event.key === SETS_KEY || event.key === REST_DATES_KEY || event.key === LAST_BACKUP_KEY || event.key === NUDGE_CLOSED_KEY || event.key === null) {
       try {
         allSets = loadSets();
         restDates = loadRestDates();

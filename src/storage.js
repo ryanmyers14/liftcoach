@@ -18,6 +18,7 @@ const RECOVERY_DATES_KEY = "liftcoach_recovery_dates_v1";
 const RECOVERY_CHECKS_KEY = "liftcoach_recovery_checks_v1";
 export const REST_DATES_KEY = "liftcoach_rest_dates_v1";
 export const LAST_BACKUP_KEY = "liftcoach_last_backup_v1";
+export const NUDGE_CLOSED_KEY = "liftcoach_nudge_closed_v1";
 const SHORT_TODAY_KEY = "liftcoach_short_today_v1";
 const SHORT_DAYS_KEY = "liftcoach_short_days_v1";
 const BODYWEIGHT_KEY = "liftcoach_bodyweight_v1";
@@ -200,6 +201,25 @@ export function loadLastBackup() {
 export function saveLastBackup(date) {
   try {
     localStorage.setItem(LAST_BACKUP_KEY, JSON.stringify(date));
+  } catch {
+    throw new StorageError("Could not save. Your browser may be blocking storage (private mode?).");
+  }
+}
+
+// The day you tapped Close on the backup nudge, as "YYYY-MM-DD", or null. The nudge stays hidden for the rest of that
+// day. It belongs to this device, so it is not part of a backup file.
+export function loadNudgeClosed() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(NUDGE_CLOSED_KEY) ?? "null");
+    return isRestDateText(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveNudgeClosed(date) {
+  try {
+    localStorage.setItem(NUDGE_CLOSED_KEY, JSON.stringify(date));
   } catch {
     throw new StorageError("Could not save. Your browser may be blocking storage (private mode?).");
   }
