@@ -412,6 +412,7 @@ button {
 
 .workout-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -423,6 +424,7 @@ button {
 }
 
 .day-select {
+  max-width: 100%;
   font: inherit;
   font-size: 16px;
   min-height: 44px;
@@ -481,7 +483,8 @@ button {
 
 .alternate-select {
   flex: 1;
-  min-width: 160px;
+  min-width: min(160px, 100%);
+  max-width: 100%;
   min-height: 44px;
   padding: 0 8px;
   border: 1.5px solid var(--accent);
@@ -634,6 +637,18 @@ button {
 .muscle-bars li > span:last-child {
   text-align: right;
   color: var(--text-muted);
+}
+
+@media (max-width: 260px) {
+  .muscle-bars li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+
+  .muscle-bars .muscle-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 .muscle-track {
@@ -1211,6 +1226,8 @@ button {
 }
 
 .calendar-head h2 {
+  flex: 1 1 0;
+  min-width: 0;
   margin: 0;
   font-size: 18px;
   text-align: center;
@@ -1221,6 +1238,17 @@ button {
   padding: 0;
   font-size: 24px;
   line-height: 1;
+}
+
+@media (max-width: 260px) {
+  .calendar-head {
+    flex-wrap: wrap;
+  }
+
+  .calendar-head h2 {
+    order: -1;
+    flex-basis: 100%;
+  }
 }
 
 .calendar-grid {
@@ -1430,6 +1458,7 @@ button {
 .calendar-actions {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
   margin-top: 14px;
@@ -1452,4 +1481,16 @@ button {
   margin-top: 8px !important;
   font-size: 13px;
   color: var(--text-muted);
+}
+
+/* Very narrow screens (a phone zoomed to 200%): smaller calendar text so the seven columns do not overlap. This comes
+   last so it wins over the base calendar rules above. */
+@media (max-width: 260px) {
+  .calendar-weekday {
+    font-size: 9px;
+  }
+
+  .calendar-day {
+    font-size: 12px;
+  }
 }
