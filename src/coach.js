@@ -75,7 +75,10 @@ function deloadWeight(weight, fraction = DELOAD_FRACTION, unit = "lb") {
   const steps = UNITS[unitOf(unit)];
   const step = weight >= steps.fineBelow ? steps.plate : steps.fineStep;
   const rounded = round2(Math.round((weight * fraction) / step) * step);
-  const lighter = rounded < weight ? rounded : round2(weight - step);
+  // Always lighter: in pounds one step off; in kilograms the plate step just below (a weight converted from pounds, like
+  // 2.27 kg, drops to 1.25 kg, not to 1.02 kg).
+  const below = unitOf(unit) === "kg" ? round2((Math.ceil(weight / step - 1e-9) - 1) * step) : round2(weight - step);
+  const lighter = rounded < weight ? rounded : below;
   return lighter > 0 ? lighter : null;
 }
 
