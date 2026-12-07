@@ -85,6 +85,15 @@ export function skippedWorkoutToOffer({ skips, setDates, today }) {
   return skippedYesterday.length === 0 ? null : skippedYesterday[skippedYesterday.length - 1].from;
 }
 
+// What the Skip row shows on a day card: "button" (Skip this day) before any set is logged today, "explain" (a note saying
+// why Skip is hidden) once you have logged a set on a workout day, and "none" on a recovery day, which has nothing to skip.
+export function skipRowState({ trainedToday, recoveryDay }) {
+  if (recoveryDay) {
+    return "none";
+  }
+  return trainedToday ? "explain" : "button";
+}
+
 // The date your training days last changed, saved with the setup so the streak only judges days from then on.
 // Returns the earlier date (or undefined) when the weekdays are the same, and today when they are different.
 export function daysChangedOn({ previousDays, nextDays, previousSince, today }) {

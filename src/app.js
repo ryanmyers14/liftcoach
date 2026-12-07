@@ -18,7 +18,7 @@ import { activeShortDay, repeatingShortDays, shortDaysText, shorterLengths, trim
 import { startDaysEditor } from "./days-editor.js";
 import { startInjuryEditor } from "./injuries.js";
 import { planSummary } from "./plan.js";
-import { daysChangedOn, isTrainingDate, plannedWorkoutIndex, skippedWorkoutToOffer, trainingDaysFor, weekdayOf, workoutSlotFor } from "./schedule.js";
+import { daysChangedOn, isTrainingDate, plannedWorkoutIndex, skipRowState, skippedWorkoutToOffer, trainingDaysFor, weekdayOf, workoutSlotFor } from "./schedule.js";
 import { restDaysThisWeek, withRestDate, withoutRestDate } from "./rest-days.js";
 import { currentStreak, streakText } from "./streak.js";
 import { backupStatusText, daysSinceBackup, nudgeText, shouldNudge } from "./backup-reminder.js";
@@ -1698,7 +1698,7 @@ function undoSkip() {
 function renderSkipRow() {
   const row = document.createElement("div");
   row.className = "alternate-row";
-  const trainedToday = allSets.some((set) => set.date === todayString());
+  const state = skipRowState({ trainedToday: allSets.some((set) => set.date === todayString()), recoveryDay: program[selectedDayIndex].recovery === true });
 
   if (skipNotice !== null) {
     row.append(coachLine("alternate-note", skipNotice));
@@ -1709,7 +1709,10 @@ function renderSkipRow() {
     undo.addEventListener("click", undoSkip);
     row.append(undo);
   }
-  if (!trainedToday && !program[selectedDayIndex].recovery) {
+  if (state === "explain") {
+    row.append(coachLine("alternate-note", "Skip is hidden because you've already logged a set today. Remove today's sets to skip instead."));
+  }
+  if (state === "button") {
     const skip = document.createElement("button");
     skip.type = "button";
     skip.className = "btn-alternate";
