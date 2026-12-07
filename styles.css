@@ -1106,6 +1106,38 @@ button {
   color: var(--text);
 }
 
+.unit-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.unit-label {
+  margin-right: 2px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.unit-button {
+  min-width: 56px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.unit-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+
 .backup-nudge {
   display: flex;
   flex-wrap: wrap;

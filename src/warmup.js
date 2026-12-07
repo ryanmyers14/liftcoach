@@ -1,6 +1,7 @@
 // Warmups: ramp-up sets before a lift, and a short general routine for the day.
 import { isLowerBodyLift } from "./coach.js";
 import { isAccessory } from "./exercises.js";
+import { roundToPlate } from "./units.js";
 
 // Lighter sets that build toward the working weight: [fraction of working weight, reps].
 const RAMP = [
@@ -18,19 +19,16 @@ const LOWER_BODY_WARMUP = ["10 bodyweight squats", "10 glute bridges", "10 leg s
 
 const UPPER_BODY_WARMUP = ["20 arm circles, 10 in each direction", "10 band pull-aparts or wall slides", "10 easy push-ups (on your knees is fine)"];
 
-function roundToFive(weight) {
-  return Math.max(5, Math.round(weight / 5) * 5);
-}
-
 // Returns [{ weight, reps }] of lighter sets to do before the working sets, or [] if there is no weight to build to.
-export function warmupSets(exercise, workingWeight) {
+// Weights are in unit ("lb" or "kg") and round to that unit's plate step (5 lb or 2.5 kg).
+export function warmupSets(exercise, workingWeight, unit = "lb") {
   if (!Number.isFinite(workingWeight) || workingWeight <= 0) {
     return [];
   }
   const ramp = isAccessory(exercise) ? ACCESSORY_RAMP : RAMP;
   const sets = [];
   for (const [fraction, reps] of ramp) {
-    const weight = roundToFive(workingWeight * fraction);
+    const weight = roundToPlate(workingWeight * fraction, unit);
     const isNewWeight = sets.every((set) => set.weight !== weight);
     if (weight < workingWeight && isNewWeight) {
       sets.push({ weight, reps });

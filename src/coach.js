@@ -3,6 +3,9 @@
 // Once every set at your top weight reaches the top of the range, add weight and start
 // again at the bottom. Until then, keep the weight and chase one more rep.
 import { repRangeFor } from "./exercises.js";
+import { UNITS, stepUp, unitOf } from "./units.js";
+
+const round2 = (number) => Math.round(number * 100) / 100;
 
 const LOWER_BODY_LIFT = /squat|deadlift|leg|lunge|rdl|hip thrust|calf/i;
 
@@ -10,15 +13,18 @@ export function isLowerBodyLift(exercise) {
   return LOWER_BODY_LIFT.test(exercise);
 }
 
-// Experienced lifters progress more slowly, so they add half as much.
-export function incrementFor(exercise, experience) {
-  const increment = isLowerBodyLift(exercise) ? 10 : 5;
+// How much the coach adds after a lift tops its rep range: 5 lb (2.5 kg) for upper-body lifts, 10 lb (5 kg) for lower-body
+// lifts. Experienced lifters progress more slowly, so they add half as much. unit is "lb" or "kg"; weights are in that unit.
+export function incrementFor(exercise, experience, unit = "lb") {
+  const steps = UNITS[unitOf(unit)];
+  const increment = isLowerBodyLift(exercise) ? steps.lowerStep : steps.upperStep;
   return experience === "advanced" ? increment / 2 : increment;
 }
 
 // sets: the sets from one session of one exercise, as { weight, reps }.
 // Returns { weight, reps, reason } or null when there are no sets to learn from.
-export function suggestNext(exercise, sets, experience) {
+export function suggestNext(exercise, sets, experience, unit = "lb") {
+  const label = unitOf(unit);
   if (sets.length === 0) {
     return null;
   }
@@ -29,18 +35,18 @@ export function suggestNext(exercise, sets, experience) {
   const fewestReps = Math.min(...topSets.map((set) => set.reps));
 
   if (fewestReps >= maxReps) {
-    const increment = incrementFor(exercise, experience);
+    const increment = incrementFor(exercise, experience, label);
     return {
-      weight: topWeight + increment,
+      weight: stepUp(topWeight, increment, label),
       reps: minReps,
-      reason: `Every set at ${topWeight} lb hit ${maxReps} reps, so add ${increment} lb and aim for ${minReps}.`,
+      reason: `Every set at ${topWeight} ${label} hit ${maxReps} reps, so add ${increment} ${label} and aim for ${minReps}.`,
     };
   }
 
   return {
     weight: topWeight,
     reps: Math.max(fewestReps + 1, minReps),
-    reason: `Your weakest set at ${topWeight} lb was ${fewestReps} reps. Keep the weight and aim for one more rep on every set until you reach ${maxReps}.`,
+    reason: `Your weakest set at ${topWeight} ${label} was ${fewestReps} reps. Keep the weight and aim for one more rep on every set until you reach ${maxReps}.`,
   };
 }
 
@@ -62,12 +68,14 @@ function topWeightResult(sets) {
   return { weight, reps: Math.min(...sets.filter((set) => set.weight === weight).map((set) => set.reps)) };
 }
 
-// The weight for a lighter session: 10% less, rounded to a plate step (5 lb from 100 lb up, 2.5 lb below that) and
-// always at least one step lighter, so a light lift does not round back to the same weight. Null when that would be zero.
-function deloadWeight(weight, fraction = DELOAD_FRACTION) {
-  const step = weight >= 100 ? 5 : 2.5;
-  const rounded = Math.round((weight * fraction) / step) * step;
-  const lighter = rounded < weight ? rounded : weight - step;
+// The weight for a lighter session: 10% less, rounded to a plate step (5 lb from 100 lb up and 2.5 lb below that; in kg
+// 2.5 from 45 kg up and 1.25 below that) and always at least one step lighter, so a light lift does not round back to the
+// same weight. Null when that would be zero.
+function deloadWeight(weight, fraction = DELOAD_FRACTION, unit = "lb") {
+  const steps = UNITS[unitOf(unit)];
+  const step = weight >= steps.fineBelow ? steps.plate : steps.fineStep;
+  const rounded = round2(Math.round((weight * fraction) / step) * step);
+  const lighter = rounded < weight ? rounded : round2(weight - step);
   return lighter > 0 ? lighter : null;
 }
 
@@ -76,22 +84,23 @@ function deloadWeight(weight, fraction = DELOAD_FRACTION) {
 // daysAway (see daysSinceLastSession) is how long you have been away from this lift; at 14 days or more it suggests
 // easing back in with lighter weight, with easeBack: true, and that wins over a plateau. Returns null when there are
 // no sessions.
-export function suggestForExercise(exercise, sessions, experience, daysAway = null) {
+export function suggestForExercise(exercise, sessions, experience, daysAway = null, unit = "lb") {
   if (sessions.length === 0) {
     return null;
   }
-  const normal = suggestNext(exercise, sessions[sessions.length - 1], experience);
+  const label = unitOf(unit);
+  const normal = suggestNext(exercise, sessions[sessions.length - 1], experience, label);
   if (Number.isFinite(daysAway) && daysAway >= SHORT_AWAY_DAYS) {
     const lastTop = topWeightResult(sessions[sessions.length - 1]).weight;
     const fraction = daysAway >= LONG_AWAY_DAYS ? LONG_AWAY_FRACTION : daysAway >= AWAY_DAYS ? DELOAD_FRACTION : SHORT_AWAY_FRACTION;
-    const easedWeight = deloadWeight(lastTop, fraction);
+    const easedWeight = deloadWeight(lastTop, fraction, label);
     if (easedWeight !== null) {
       const minReps = repRangeFor(exercise)[0];
       return {
         weight: easedWeight,
         reps: minReps,
         easeBack: true,
-        reason: `It's been ${daysAway} days since your last ${exercise} session. Ease back in at ${easedWeight} lb and aim for ${minReps} reps.`,
+        reason: `It's been ${daysAway} days since your last ${exercise} session. Ease back in at ${easedWeight} ${label} and aim for ${minReps} reps.`,
       };
     }
   }
@@ -102,7 +111,7 @@ export function suggestForExercise(exercise, sessions, experience, daysAway = nu
   const [minReps, maxReps] = repRangeFor(exercise);
   const sameWeight = results.every((result) => result.weight === results[0].weight);
   const noProgress = results.every((result, index) => index === 0 || result.reps <= results[index - 1].reps);
-  const lighter = deloadWeight(results[0].weight);
+  const lighter = deloadWeight(results[0].weight, DELOAD_FRACTION, label);
   if (!sameWeight || !noProgress || results[PLATEAU_SESSIONS - 1].reps >= maxReps || lighter === null) {
     return normal;
   }
@@ -110,7 +119,7 @@ export function suggestForExercise(exercise, sessions, experience, daysAway = nu
     weight: lighter,
     reps: minReps,
     deload: true,
-    reason: `You've been stuck at ${results[0].weight} lb for ${PLATEAU_SESSIONS} sessions (${results.map((result) => result.reps).join(", ")} reps). Take a lighter session at ${lighter} lb and aim for ${minReps} reps, then build back up.`,
+    reason: `You've been stuck at ${results[0].weight} ${label} for ${PLATEAU_SESSIONS} sessions (${results.map((result) => result.reps).join(", ")} reps). Take a lighter session at ${lighter} ${label} and aim for ${minReps} reps, then build back up.`,
   };
 }
 
@@ -157,9 +166,9 @@ export function lastSession(sets, exercise, today) {
 // before today (a lighter weight after a plateau), or startingWeight (the setup quiz's estimate, or null) when you have no earlier session.
 // Sets logged today are left out on purpose, because one set at the top of the rep range would already say "add
 // weight" for next time, while you still have sets to do at today's weight.
-export function workingWeightToday(sets, exercise, today, experience, startingWeight) {
+export function workingWeightToday(sets, exercise, today, experience, startingWeight, unit = "lb") {
   const sessions = recentSessions(sets, exercise, today);
-  return sessions.length === 0 ? startingWeight : suggestForExercise(exercise, sessions, experience, daysSinceLastSession(sessions, today)).weight;
+  return sessions.length === 0 ? startingWeight : suggestForExercise(exercise, sessions, experience, daysSinceLastSession(sessions, today), unit).weight;
 }
 
 // For example "Last time (Oct 12): 185 × 8, 185 × 7".

@@ -4,6 +4,7 @@
 import { shortDateLabel } from "./bodyweight.js";
 import { incrementFor } from "./coach.js";
 import { isAccessory, repRangeFor } from "./exercises.js";
+import { UNITS, stepUp, unitOf } from "./units.js";
 
 const JUMPS_TO_SUGGESTED_GOAL = 4;
 // How far above your start the goal sits, as a share of a beginner's: experienced lifters
@@ -12,7 +13,6 @@ const GOAL_DISTANCE_BY_EXPERIENCE = { beginner: 1, intermediate: 0.75, advanced:
 // Small isolation lifts (lateral raise, curls, pushdowns) cannot add four full jumps and stay
 // believable: 20 lb would become 40. They aim for a share above where they started instead.
 const ACCESSORY_GROWTH_BY_EXPERIENCE = { beginner: 0.25, intermediate: 0.2, advanced: 0.15 };
-const ACCESSORY_STEP = 5;
 
 // The weight you started at: your first logged session's top weight, or else the quiz estimate.
 // sets: every saved set as { exercise, weight, date }. Returns null when there is nothing to go on.
@@ -33,23 +33,26 @@ export function currentWeight(exercise, sets, baseline) {
   return weights.length === 0 ? baseline : Math.max(...weights);
 }
 
-export function suggestedGoal(exercise, baseline, experience) {
+// Weights are in unit ("lb" or "kg"); the steps are that unit's (5 lb or 2.5 kg for small lifts, the coach's jump for the rest).
+export function suggestedGoal(exercise, baseline, experience, unit = "lb") {
+  const label = unitOf(unit);
   if (isAccessory(exercise)) {
+    const step = UNITS[label].plate;
     const growth = ACCESSORY_GROWTH_BY_EXPERIENCE[experience] ?? ACCESSORY_GROWTH_BY_EXPERIENCE.beginner;
-    const rise = Math.round((baseline * growth) / ACCESSORY_STEP) * ACCESSORY_STEP;
-    return baseline + Math.max(ACCESSORY_STEP, rise);
+    const rise = Math.round((baseline * growth) / step) * step;
+    return stepUp(baseline, Math.max(step, rise), label);
   }
   const share = GOAL_DISTANCE_BY_EXPERIENCE[experience] ?? GOAL_DISTANCE_BY_EXPERIENCE.beginner;
-  return baseline + JUMPS_TO_SUGGESTED_GOAL * incrementFor(exercise, "beginner") * share;
+  return stepUp(baseline, JUMPS_TO_SUGGESTED_GOAL * incrementFor(exercise, "beginner", label) * share, label);
 }
 
 // The next goal to offer once a goal is reached: the same distance above the weight you reached as a suggested goal
 // is above where you started. Null when the goal is not reached yet, or when the next goal would be past maxWeight.
-export function nextGoalOffer(row, experience, maxWeight) {
+export function nextGoalOffer(row, experience, maxWeight, unit = "lb") {
   if (!row.reached) {
     return null;
   }
-  const next = suggestedGoal(row.exercise, row.current, experience);
+  const next = suggestedGoal(row.exercise, row.current, experience, unit);
   return next > maxWeight ? null : next;
 }
 
@@ -70,7 +73,7 @@ export function loggedExercises(sets) {
 // One row per exercise: { exercise, baseline, current, goal, isCustom, percent, reached }.
 // baseline, current and goal are null when there is no weight to build a goal from yet.
 // customGoals: { "<exercise name lower case>": weight }; startEstimates: the same keys, weights.
-export function goalRows(exercises, sets, customGoals, startEstimates, experience) {
+export function goalRows(exercises, sets, customGoals, startEstimates, experience, unit = "lb") {
   return exercises.map((exercise) => {
     const key = exercise.toLowerCase();
     const baseline = baselineWeight(exercise, sets, startEstimates[key]);
@@ -79,7 +82,7 @@ export function goalRows(exercises, sets, customGoals, startEstimates, experienc
     }
     const current = currentWeight(exercise, sets, baseline);
     const isCustom = customGoals[key] !== undefined;
-    const goal = isCustom ? customGoals[key] : suggestedGoal(exercise, baseline, experience);
+    const goal = isCustom ? customGoals[key] : suggestedGoal(exercise, baseline, experience, unit);
     const reached = current >= goal;
     const span = goal - baseline;
     const percent = reached || span <= 0 ? 100 : Math.max(0, Math.round(((current - baseline) / span) * 100));
@@ -163,11 +166,11 @@ function sessionsPerWeek(exercise, sets, today) {
 // (top - bottom + 1) sessions. Sessions are turned into days using how often you do the lift. Returns
 // { jumps, increment, sessions, perWeek, assumed, days, date }, where date is null when it is more than a
 // year away, or null when you have already reached the goal.
-export function reachEstimate({ exercise, current, goal, sets, experience, today }) {
+export function reachEstimate({ exercise, current, goal, sets, experience, today, unit = "lb" }) {
   if (!Number.isFinite(current) || !Number.isFinite(goal) || current >= goal) {
     return null;
   }
-  const increment = incrementFor(exercise, experience);
+  const increment = incrementFor(exercise, experience, unit);
   const [minReps, maxReps] = repRangeFor(exercise);
   const jumps = Math.ceil((goal - current) / increment - 1e-9);
   const sessions = jumps * (maxReps - minReps + 1);
@@ -188,12 +191,12 @@ function frequencyText(perWeek) {
 }
 
 // What the goal card says about the estimate, as lines of text. Nothing when there is no estimate.
-export function reachLines(estimate, today) {
+export function reachLines(estimate, today, unit = "lb") {
   if (estimate === null) {
     return [];
   }
   const { jumps, increment, sessions, perWeek, assumed, days, date } = estimate;
-  const first = `Coach's pace: ${jumps} ${jumps === 1 ? "jump" : "jumps"} of ${increment} lb, about ${sessions} ${sessions === 1 ? "session" : "sessions"}.`;
+  const first = `Coach's pace: ${jumps} ${jumps === 1 ? "jump" : "jumps"} of ${increment} ${unitOf(unit)}, about ${sessions} ${sessions === 1 ? "session" : "sessions"}.`;
   const frequency = assumed ? "Log it a few more times so I can see how often you train it. Until then I'm assuming once a week" : `You train it about ${frequencyText(perWeek)}`;
   if (date === null) {
     return [first, `${frequency}, so that is more than a year away at this pace.`];

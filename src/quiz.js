@@ -1,6 +1,6 @@
 // The one-time setup quiz: experience, schedule, goal, equipment, injuries,
 // bodyweight, and current working weights.
-import { MAX_BODYWEIGHT, MIN_BODYWEIGHT, parseBodyweight } from "./bodyweight.js";
+import { parseBodyweight } from "./bodyweight.js";
 import { parseNumber, parseWeight } from "./numbers.js";
 import {
   buildProgram,
@@ -16,8 +16,8 @@ import {
 } from "./program.js";
 import { WEEKDAYS, weekdayNames } from "./schedule.js";
 import { todayString } from "./storage.js";
+import { UNITS, toPounds, unitOf } from "./units.js";
 
-const MAX_QUIZ_WEIGHT = 1500;
 const STEP_COUNT = 9;
 
 function element(tag, className, text) {
@@ -72,15 +72,18 @@ function optionalNumber(input, { max, wholeNumber }) {
   return valid ? value : NaN;
 }
 
-// Reads the optional bodyweight field: blank is null, and anything that is not 50 to 700 lb (like the Bodyweight
-// card accepts) is NaN.
-function optionalBodyweight(input) {
+// Reads the optional bodyweight field: blank is null, and anything that is not 50 to 700 lb or 23 to 317 kg (like the
+// Bodyweight card accepts) is NaN.
+function optionalBodyweight(input, unit) {
   const text = input.value.trim();
-  return text === "" ? null : parseBodyweight(text);
+  return text === "" ? null : parseBodyweight(text, unit);
 }
 
-// Calls onDone(profile) when finished, or onSkip() if the student skips the quiz.
-export function startQuiz(container, { onDone, onSkip }) {
+// Calls onDone(profile) when finished, or onSkip() if the student skips the quiz. Weights are typed in unit ("lb" or "kg")
+// and handed to onDone in pounds, which is how the app saves everything.
+export function startQuiz(container, { onDone, onSkip, unit = "lb" }) {
+  const shownUnit = unitOf(unit);
+  const limits = UNITS[shownUnit];
   const answers = {
     experience: null,
     daysPerWeek: null,
@@ -94,6 +97,14 @@ export function startQuiz(container, { onDone, onSkip }) {
   };
   let step = 0;
   const steps = [];
+
+  // The answers typed in your unit, as pounds: the bodyweight and every lift's weight.
+  function savedInPounds(profile) {
+    return {
+      bodyweight: profile.bodyweight === null ? null : toPounds(profile.bodyweight, shownUnit),
+      weights: Object.fromEntries(Object.entries(profile.weights).map(([lift, entry]) => [lift, { ...entry, weight: toPounds(entry.weight, shownUnit) }])),
+    };
+  }
 
   function show(...children) {
     container.replaceChildren(...children);
@@ -143,18 +154,18 @@ export function startQuiz(container, { onDone, onSkip }) {
 
   function weightsStep() {
     const lifts = QUIZ_LIFTS[answers.equipment];
-    const unit = answers.equipment === "dumbbells" ? "lb each hand" : "lb";
+    const unitText = answers.equipment === "dumbbells" ? `${shownUnit} each hand` : shownUnit;
     const form = element("form", "quiz-weights");
     form.noValidate = true;
     const fields = lifts.map((lift, index) => {
       const saved = answers.weights[lift];
       const weight = textInput(`quiz-weight-${index}`, "Weight", saved?.weight, "decimal");
       const reps = textInput(`quiz-reps-${index}`, "Reps", saved?.reps, "numeric");
-      weight.setAttribute("aria-label", `${lift} weight in ${unit}`);
+      weight.setAttribute("aria-label", `${lift} weight in ${unitText}`);
       reps.setAttribute("aria-label", `${lift} reps`);
       const row = element("div", "weight-row");
       row.append(weight, reps);
-      form.append(element("p", "field-label", `${lift} (${unit} × reps)`), row);
+      form.append(element("p", "field-label", `${lift} (${unitText} × reps)`), row);
       return { lift, weight, reps };
     });
     const message = element("p", "form-message error");
@@ -167,10 +178,10 @@ export function startQuiz(container, { onDone, onSkip }) {
       event.preventDefault();
       const weights = {};
       for (const { lift, weight, reps } of fields) {
-        const weightValue = optionalNumber(weight, { max: MAX_QUIZ_WEIGHT, wholeNumber: false });
+        const weightValue = optionalNumber(weight, { max: limits.maxWeight, wholeNumber: false });
         const repsValue = optionalNumber(reps, { max: MAX_QUIZ_REPS, wholeNumber: true });
         if (Number.isNaN(weightValue)) {
-          message.textContent = `${lift}: enter a weight between 1 and ${MAX_QUIZ_WEIGHT}, or leave it blank.`;
+          message.textContent = `${lift}: enter a weight between 1 and ${limits.maxWeight}, or leave it blank.`;
           weight.focus();
           return;
         }
@@ -252,9 +263,9 @@ export function startQuiz(container, { onDone, onSkip }) {
   function bodyweightStep() {
     const form = element("form", "quiz-weights");
     form.noValidate = true;
-    const label = element("label", "field-label", "Bodyweight (lb), optional");
+    const label = element("label", "field-label", `Bodyweight (${shownUnit}), optional`);
     label.htmlFor = "quiz-bodyweight";
-    const input = textInput("quiz-bodyweight", "e.g. 170", answers.bodyweight, "decimal");
+    const input = textInput("quiz-bodyweight", shownUnit === "kg" ? "e.g. 77" : "e.g. 170", answers.bodyweight, "decimal");
     const message = element("p", "form-message error");
     message.setAttribute("aria-live", "polite");
     const next = element("button", "btn-primary", "Next");
@@ -262,9 +273,9 @@ export function startQuiz(container, { onDone, onSkip }) {
     form.append(label, input, message, next);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      const value = optionalBodyweight(input);
+      const value = optionalBodyweight(input, shownUnit);
       if (Number.isNaN(value)) {
-        message.textContent = `Enter a weight between ${MIN_BODYWEIGHT} and ${MAX_BODYWEIGHT} lb, or leave it blank.`;
+        message.textContent = `Enter a weight between ${limits.minBodyweight} and ${limits.maxBodyweight} ${shownUnit}, or leave it blank.`;
         input.focus();
         return;
       }
@@ -287,7 +298,7 @@ export function startQuiz(container, { onDone, onSkip }) {
     }
     const finish = element("button", "btn-primary", "Start training");
     finish.type = "button";
-    finish.addEventListener("click", () => onDone({ ...answers, setupDate: todayString() }));
+    finish.addEventListener("click", () => onDone({ ...answers, ...savedInPounds(answers), setupDate: todayString() }));
     show(...header("Your week", `Here is a ${answers.daysPerWeek}-day program for ${weekdayNames(answers.trainingDays)}, built from your answers.`), list, finish, footer());
   }
 

@@ -18,6 +18,7 @@ const RECOVERY_DATES_KEY = "liftcoach_recovery_dates_v1";
 const RECOVERY_CHECKS_KEY = "liftcoach_recovery_checks_v1";
 export const REST_DATES_KEY = "liftcoach_rest_dates_v1";
 export const LAST_BACKUP_KEY = "liftcoach_last_backup_v1";
+export const UNIT_KEY = "liftcoach_unit_v1";
 export const NUDGE_CLOSED_KEY = "liftcoach_nudge_closed_v1";
 const SHORT_TODAY_KEY = "liftcoach_short_today_v1";
 const SHORT_DAYS_KEY = "liftcoach_short_days_v1";
@@ -182,6 +183,24 @@ export function loadRestDates() {
 export function saveRestDates(dates) {
   try {
     localStorage.setItem(REST_DATES_KEY, JSON.stringify(dates));
+  } catch {
+    throw new StorageError("Could not save. Your browser may be blocking storage (private mode?).");
+  }
+}
+
+// "lb" or "kg": which unit weights are shown and typed in. Everything is saved in pounds either way. It belongs to this device,
+// so it is not part of a backup file; anything unreadable counts as pounds.
+export function loadUnit() {
+  try {
+    return localStorage.getItem(UNIT_KEY) === "kg" ? "kg" : "lb";
+  } catch {
+    return "lb";
+  }
+}
+
+export function saveUnit(unit) {
+  try {
+    localStorage.setItem(UNIT_KEY, unit === "kg" ? "kg" : "lb");
   } catch {
     throw new StorageError("Could not save. Your browser may be blocking storage (private mode?).");
   }

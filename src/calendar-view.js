@@ -3,6 +3,7 @@
 // The data lives in app.js, so it is read through getData() each time the panel opens or changes.
 
 import { dayStatus, monthGrid, monthLabel, readableDate, setsOnDate, shiftMonth } from "./calendar.js";
+import { weightText } from "./units.js";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const STATUS_WORDS = { trained: "trained", skipped: "skipped", rest: "rest day", recovery: "recovery day", none: "nothing logged" };
@@ -20,8 +21,8 @@ const el = (tag, className, text) => {
 };
 
 // getData: () => ({ sets, skips, recoveryDates, restDates, plannedDay }), where plannedDay(date) is the program day
-// planned for a future date or null; getToday: () => "YYYY-MM-DD".
-export function setupCalendar({ openButton, getData, getToday }) {
+// planned for a future date or null; getToday: () => "YYYY-MM-DD"; getUnit: () => "lb" or "kg" (weights are shown in it).
+export function setupCalendar({ openButton, getData, getToday, getUnit = () => "lb" }) {
   const dialog = document.getElementById("calendar");
   const title = document.getElementById("calendar-title");
   const grid = document.getElementById("calendar-grid");
@@ -57,7 +58,7 @@ export function setupCalendar({ openButton, getData, getToday }) {
     } else {
       for (const group of groups) {
         body.append(el("p", "calendar-exercise", group.exercise));
-        body.append(el("p", "calendar-sets", group.sets.map((set) => `${set.weight} lb × ${set.reps}`).join(", ")));
+        body.append(el("p", "calendar-sets", group.sets.map((set) => `${weightText(set.weight, getUnit())} × ${set.reps}`).join(", ")));
       }
     }
     detail.replaceChildren(dayName, body);

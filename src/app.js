@@ -5,10 +5,10 @@ import { MUSCLES, alternatesFor, repRangeFor, restFor, swapState, tempoFor } fro
 import { buildProgram, startDayIndex, startingWeights, weeklyMuscleSets, withDefaults } from "./program.js";
 import { RECOVERY_CHECKLIST, alternateStretchesFor, muscleRecovery, previousWorkout, stretchNamed, stretchesFor, withRecoveryDays } from "./recovery.js";
 import { extendedEnd, formatClock, restEnd, secondsLeft, steadyEnd } from "./rest.js";
-import { MAX_REPS_PER_SET, MAX_WEIGHT, parseNumber, parseWeight } from "./numbers.js";
+import { MAX_REPS_PER_SET, parseNumber, parseWeight } from "./numbers.js";
 import { startQuiz } from "./quiz.js";
 import { renderBodyMap } from "./bodymap.js";
-import { MAX_BODYWEIGHT, MIN_BODYWEIGHT, bodyweightChartPoints, bodyweightDateMarks, bodyweightGoalPoint, bodyweightGoalY, bodyweightScale, goalSummaryLines, isSavedGoalDate, parseBodyweight, shortDateLabel, shownBodyweight, withBodyweight } from "./bodyweight.js";
+import { bodyweightChartPoints, bodyweightDateMarks, bodyweightGoalPoint, bodyweightGoalY, bodyweightScale, goalSummaryLines, isSavedGoalDate, parseBodyweight, shortDateLabel, shownBodyweight, withBodyweight } from "./bodyweight.js";
 import { applyBackup, backupFileName, backupMadeOn, buildBackup, parseBackup } from "./backup.js";
 import { readableDate } from "./calendar.js";
 import { setupCalendar } from "./calendar-view.js";
@@ -22,11 +22,12 @@ import { daysChangedOn, isTrainingDate, plannedWorkoutIndex, skipRowState, skipp
 import { restDaysThisWeek, withRestDate, withoutRestDate } from "./rest-days.js";
 import { currentStreak, streakText } from "./streak.js";
 import { backupStatusText, daysSinceBackup, nudgeText, shouldNudge } from "./backup-reminder.js";
+import { UNITS, amountText, roundToPlate, toPounds, toUnit, weightText } from "./units.js";
 import { WEEK_MARKS, weekDays, weekSummary } from "./week-view.js";
 import { setupThemeToggle } from "./theme.js";
 import { tutorialFor } from "./tutorials.js";
 import { generalWarmup, warmupSets } from "./warmup.js";
-import { loadBodyweightGoal, loadBodyweightGoalDate, loadBodyweights, loadGoals, loadLastBackup, loadMaxes, loadNudgeClosed, loadProfile, loadRecoveryChecks, loadRecoveryDates, loadRestDates, loadSets, loadSavedSwaps, loadShortDays, loadShortToday, loadSkips, loadSwaps, newSetId, saveBodyweightGoal, saveBodyweightGoalDate, saveBodyweights, saveGoals, saveLastBackup, saveMaxes, saveNudgeClosed, saveProfile, saveRecoveryChecks, saveRecoveryDates, saveRestDates, saveSavedSwaps, saveSets, saveShortDays, saveShortToday, saveSkips, saveSwaps, LAST_BACKUP_KEY, NUDGE_CLOSED_KEY, REST_DATES_KEY, SETS_KEY, todayString } from "./storage.js";
+import { loadBodyweightGoal, loadBodyweightGoalDate, loadBodyweights, loadGoals, loadLastBackup, loadMaxes, loadNudgeClosed, loadProfile, loadUnit, loadRecoveryChecks, loadRecoveryDates, loadRestDates, loadSets, loadSavedSwaps, loadShortDays, loadShortToday, loadSkips, loadSwaps, newSetId, saveBodyweightGoal, saveBodyweightGoalDate, saveBodyweights, saveGoals, saveLastBackup, saveMaxes, saveNudgeClosed, saveProfile, saveUnit, saveRecoveryChecks, saveRecoveryDates, saveRestDates, saveSavedSwaps, saveSets, saveShortDays, saveShortToday, saveSkips, saveSwaps, LAST_BACKUP_KEY, NUDGE_CLOSED_KEY, REST_DATES_KEY, SETS_KEY, UNIT_KEY, todayString } from "./storage.js";
 
 // The service worker keeps browsers from running old copies of the app after an update.
 if ("serviceWorker" in navigator) {
@@ -111,10 +112,100 @@ let recoveryDates = [];
 let restDates = [];
 let recoveryChecks = [];
 let openAlternateKey = null;
+// "lb" or "kg": the unit weights are shown and typed in. Everything is saved in pounds either way.
+let unit = "lb";
+
+// Weights come out of storage in pounds. These show or convert them in the unit you chose.
+const showWeight = (pounds) => weightText(pounds, unit);
+const showAmount = (inYourUnit) => `${amountText(inYourUnit)} ${unit}`;
+
+// Every saved set with its weight in your unit, for the coach, goals, and history. The converted list is remembered until
+// the saved sets or the unit change, so a long history is not converted again on every redraw.
+let convertedSets = { source: null, unit: "lb", sets: [] };
+function setsInUnit() {
+  if (unit === "lb") {
+    return allSets;
+  }
+  if (convertedSets.source !== allSets || convertedSets.unit !== unit) {
+    convertedSets = { source: allSets, unit, sets: allSets.map((set) => ({ ...set, weight: toUnit(set.weight, unit) })) };
+  }
+  return convertedSets.sets;
+}
+
+// The quiz's estimated starting weights are saved in pounds (to 5 lb); in kg they round to a 2.5 kg plate.
+const startInUnit = (pounds) => (unit === "lb" ? pounds : roundToPlate(toUnit(pounds, unit), unit));
+
+// Bodyweights are saved in pounds to one decimal; in kg they show to one decimal too (a scale does not read finer).
+const bodyInUnit = (pounds) => (unit === "lb" ? pounds : Math.round(toUnit(pounds, unit) * 10) / 10);
+const bodyweightEntries = () => bodyweights.map((entry) => ({ ...entry, weight: bodyInUnit(entry.weight) }));
+const bodyweightGoalShown = () => (bodyweightGoal === null ? null : bodyInUnit(bodyweightGoal));
 
 function showStorageError(error) {
   storageError.textContent = error.message;
   storageError.hidden = false;
+}
+
+// Labels, hints, and the lb/kg buttons for the unit you chose.
+function applyUnitLabels() {
+  document.querySelector('label[for="weight"]').textContent = `Weight (${unit})`;
+  document.querySelector('label[for="bodyweight"]').textContent = `Today's weight (${unit})`;
+  document.querySelector('label[for="bodyweight-goal"]').textContent = `Goal weight (${unit})`;
+  weightInput.placeholder = unit === "kg" ? "60" : "135";
+  bodyweightInput.placeholder = unit === "kg" ? "80" : "180";
+  bodyweightGoalInput.placeholder = unit === "kg" ? "79" : "175";
+  for (const key of ["lb", "kg"]) {
+    document.getElementById(`unit-${key}`).setAttribute("aria-pressed", String(unit === key));
+  }
+}
+
+// A number already typed in a field, in the unit you were using, becomes the same weight in the new unit. The exact weight
+// in pounds is remembered on the field, so switching back and forth does not drift (60 lb to kg and back stays 60, not 60.01).
+function convertTyped(input, fromUnit, toBodyweight) {
+  const typed = parseNumber(input.value);
+  if (!Number.isFinite(typed)) {
+    return;
+  }
+  const untouched = input.dataset.shownAs === input.value && Number.isFinite(Number(input.dataset.pounds));
+  const pounds = untouched ? Number(input.dataset.pounds) : toPounds(typed, fromUnit);
+  input.value = amountText(toBodyweight ? bodyInUnit(pounds) : toUnit(pounds, unit));
+  input.dataset.pounds = String(pounds);
+  input.dataset.shownAs = input.value;
+}
+
+// Switches between pounds and kilograms. Nothing saved changes, only how weights are shown and typed.
+function setUnit(next) {
+  if (next === unit) {
+    return;
+  }
+  const previous = unit;
+  const advice = coachAdvice(currentExercise());
+  const followedCoach = advice !== null && weightInput.value === String(advice.suggestion.weight);
+  unit = next;
+  try {
+    saveUnit(unit);
+    storageError.hidden = true;
+  } catch (error) {
+    showStorageError(error);
+  }
+  applyUnitLabels();
+  maxDrafts = {};
+  maxResults = {};
+  if (!quizCard.hidden) {
+    openQuiz();
+    return;
+  }
+  if (followedCoach) {
+    prefillFromCoach();
+  } else {
+    convertTyped(weightInput, previous, false);
+  }
+  convertTyped(bodyweightInput, previous, true);
+  convertTyped(bodyweightGoalInput, previous, true);
+  showMessage("", false);
+  showBodyweightMessage("", false);
+  showBodyweightGoalMessage("", false);
+  renderBodyweight();
+  render();
 }
 
 // The Last backup line beside Export data, and the nudge at the top of the page when a backup is overdue.
@@ -249,9 +340,9 @@ function startingAdvice(exercise) {
   }
   const [minReps] = repRangeFor(exercise);
   const reason = start.basedOn === null
-    ? `From your setup: your estimated 8-rep weight is ${start.weight} lb.`
+    ? `From your setup: your estimated 8-rep weight is ${showAmount(startInUnit(start.weight))}.`
     : `Estimated from your ${start.basedOn}. Adjust it if it feels off.`;
-  return { suggestion: { weight: start.weight, reps: minReps, reason }, label: "Starting target" };
+  return { suggestion: { weight: startInUnit(start.weight), reps: minReps, reason }, label: "Starting target" };
 }
 
 // The coach learns from the most recent session. If that session is today, the
@@ -263,13 +354,13 @@ function coachAdvice(exercise) {
     return startingAdvice(exercise);
   }
   const latestDate = sets.reduce((latest, set) => (set.date > latest ? set.date : latest), "");
-  const sessions = recentSessions(sets, exercise);
-  const suggestion = suggestForExercise(exercise, sessions, profile?.experience, daysSinceLastSession(sessions, todayString()));
+  const sessions = recentSessions(setsInUnit().filter((set) => set.exercise.toLowerCase() === exercise.toLowerCase()), exercise);
+  const suggestion = suggestForExercise(exercise, sessions, profile?.experience, daysSinceLastSession(sessions, todayString()), unit);
   return { suggestion, label: latestDate === todayString() ? "Next time" : "Today's target" };
 }
 
 function lastTimeFor(exercise) {
-  const session = lastSession(allSets, exercise, todayString());
+  const session = lastSession(setsInUnit(), exercise, todayString());
   return session === null ? null : lastTimeText(session);
 }
 
@@ -297,7 +388,7 @@ function renderCoach() {
   const { suggestion, label } = advice;
   coachCard.append(
     coachLine("coach-label", `Coach · ${label}${suggestion.deload ? " · Lighter session" : ""}${suggestion.easeBack ? " · Easing back in" : ""}`),
-    coachLine("coach-target", `${suggestion.weight} lb × ${suggestion.reps}+ reps`),
+    coachLine("coach-target", `${showAmount(suggestion.weight)} × ${suggestion.reps}+ reps`),
     coachLine("coach-reason", suggestion.reason),
     coachLine("coach-reason coach-extra", `Rep range ${repRangeFor(exercise).join(" to ")} · Rest ${restFor(exercise)}`),
     coachLine("coach-reason coach-extra", tempoFor(exercise)),
@@ -328,7 +419,7 @@ function renderTodaySets() {
     item.className = "set-item";
 
     const summary = document.createElement("span");
-    summary.textContent = `${set.weight} lb × ${set.reps}`;
+    summary.textContent = `${showWeight(set.weight)} × ${set.reps}`;
     const number = document.createElement("small");
     number.textContent = `Set ${index + 1}`;
     summary.append(number);
@@ -337,7 +428,7 @@ function renderTodaySets() {
     deleteButton.type = "button";
     deleteButton.className = "btn-delete";
     deleteButton.textContent = "Undo";
-    deleteButton.setAttribute("aria-label", `Delete set ${index + 1}: ${set.weight} lb × ${set.reps}`);
+    deleteButton.setAttribute("aria-label", `Delete set ${index + 1}: ${showWeight(set.weight)} × ${set.reps}`);
     deleteButton.addEventListener("click", () => deleteSet(set.id));
 
     item.append(summary, deleteButton);
@@ -350,7 +441,7 @@ function targetText(exercise, setCount) {
   if (advice === null) {
     return `${setCount} sets · pick a light weight`;
   }
-  return `${setCount} sets · ${advice.suggestion.weight} lb × ${advice.suggestion.reps}+`;
+  return `${setCount} sets · ${showAmount(advice.suggestion.weight)} × ${advice.suggestion.reps}+`;
 }
 
 function chooseExercise(exercise) {
@@ -838,8 +929,8 @@ function renderTutorial() {
 function renderWarmup() {
   const exercise = currentExercise();
   const startingWeight = exercise === "" ? null : (startingAdvice(exercise)?.suggestion.weight ?? null);
-  const workingWeight = exercise === "" ? null : workingWeightToday(allSets, exercise, todayString(), profile?.experience, startingWeight);
-  const sets = workingWeight === null ? [] : warmupSets(exercise, workingWeight);
+  const workingWeight = exercise === "" ? null : workingWeightToday(setsInUnit(), exercise, todayString(), profile?.experience, startingWeight, unit);
+  const sets = workingWeight === null ? [] : warmupSets(exercise, workingWeight, unit);
   warmupCard.replaceChildren();
   warmupCard.hidden = sets.length === 0;
   if (sets.length === 0) {
@@ -853,12 +944,12 @@ function renderWarmup() {
   for (const { weight, reps } of sets) {
     const item = document.createElement("li");
     item.className = "set-item";
-    item.textContent = `${weight} lb × ${reps}`;
+    item.textContent = `${showAmount(weight)} × ${reps}`;
     list.append(item);
   }
   const note = document.createElement("p");
   note.className = "empty";
-  note.textContent = `Easy sets, then your working sets at ${workingWeight} lb. Don't log these.`;
+  note.textContent = `Easy sets, then your working sets at ${showAmount(workingWeight)}. Don't log these.`;
   warmupCard.append(heading, list, note);
 }
 
@@ -910,12 +1001,13 @@ function renderWeek() {
   weekCard.append(summary, tutorialHeading("Days"), days, tutorialHeading("Weekly sets per muscle"), bars, note);
 }
 
+// weight is in your unit (or null to go back to the suggested goal); goals are saved in pounds.
 function setGoal(exercise, weight) {
   const nextGoals = { ...goals };
   if (weight === null) {
     delete nextGoals[exercise.toLowerCase()];
   } else {
-    nextGoals[exercise.toLowerCase()] = weight;
+    nextGoals[exercise.toLowerCase()] = toPounds(weight, unit);
   }
   try {
     saveGoals(nextGoals);
@@ -934,7 +1026,7 @@ function renderGoalEditor(row) {
   form.noValidate = true;
   const label = document.createElement("label");
   label.className = "field-label";
-  label.textContent = `Goal weight for ${row.exercise} (lb)`;
+  label.textContent = `Goal weight for ${row.exercise} (${unit})`;
   const input = document.createElement("input");
   input.className = "text-input";
   input.type = "text";
@@ -975,8 +1067,8 @@ function renderGoalEditor(row) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const weight = parseWeight(input.value);
-    if (!Number.isFinite(weight) || weight <= 0 || weight > MAX_WEIGHT) {
-      message.textContent = `Enter a weight between 1 and ${MAX_WEIGHT} lb.`;
+    if (!Number.isFinite(weight) || weight <= 0 || weight > UNITS[unit].maxWeight) {
+      message.textContent = `Enter a weight between 1 and ${UNITS[unit].maxWeight} ${unit}.`;
       input.focus();
       return;
     }
@@ -1001,9 +1093,9 @@ function svgElement(tag, attributes) {
 // A line of the top weight from each session, with a dashed line at the goal. Returns the elements to show.
 // estimate: the date you would reach the goal at the coach's pace (see reachEstimate), or null.
 function renderGoalChart(row, estimate) {
-  const history = weightHistory(row.exercise, allSets);
+  const history = weightHistory(row.exercise, setsInUnit());
   if (history.length === 0) {
-    return [coachLine("goal-status", `Your line starts when you log ${row.exercise}. Starting point: ${row.baseline} lb.`)];
+    return [coachLine("goal-status", `Your line starts when you log ${row.exercise}. Starting point: ${showAmount(row.baseline)}.`)];
   }
 
   const { points, goalY, goalFar, reachPoint } = chartPoints(history, row.goal, estimate?.date ?? null);
@@ -1017,10 +1109,10 @@ function renderGoalChart(row, estimate) {
   const svg = svgElement("svg", { viewBox: `0 0 ${CHART.width} ${CHART.height}`, class: "goal-chart", role: "img" });
   const first = history[0];
   const reachText = reachPoint === null ? "" : `, estimated to reach it around ${estimate.date}`;
-  svg.setAttribute("aria-label", `${row.exercise}: ${first.weight} lb on ${first.date}, ${last.weight} lb on ${last.date}, goal ${row.goal} lb${reachText}`);
+  svg.setAttribute("aria-label", `${row.exercise}: ${showAmount(first.weight)} on ${first.date}, ${showAmount(last.weight)} on ${last.date}, goal ${showAmount(row.goal)}${reachText}`);
   svg.append(svgElement("line", { x1: CHART.left, x2: CHART.width - CHART.right, y1: goalLineY, y2: goalLineY, class: "chart-goal-line" }));
   const goalLabel = svgElement("text", { x: CHART.left, y: Math.max(11, goalLineY - 5), class: "chart-label chart-goal-label" });
-  goalLabel.textContent = `Goal ${row.goal} lb${goalFar ? " ↑" : ""}`;
+  goalLabel.textContent = `Goal ${showAmount(row.goal)}${goalFar ? " ↑" : ""}`;
   svg.append(goalLabel);
   if (reachPoint !== null) {
     const [reachX, reachY] = at(reachPoint);
@@ -1041,7 +1133,7 @@ function renderGoalChart(row, estimate) {
     class: "chart-label",
     "text-anchor": reachPoint !== null ? "start" : points.length > 1 ? "end" : "middle",
   });
-  nowLabel.textContent = `${last.weight} lb`;
+  nowLabel.textContent = showAmount(last.weight);
   svg.append(nowLabel);
   const startDate = svgElement("text", { x: CHART.left, y: CHART.height - 4, class: "chart-label" });
   startDate.textContent = first.date;
@@ -1097,16 +1189,16 @@ function renderNextGoalOffer(row, nextGoal) {
   const accept = document.createElement("button");
   accept.type = "button";
   accept.className = "btn-primary";
-  accept.textContent = `Accept ${nextGoal} lb goal`;
+  accept.textContent = `Accept ${showAmount(nextGoal)} goal`;
   accept.addEventListener("click", () => setGoal(row.exercise, nextGoal));
-  offer.append(coachLine("goal-status", `Next goal from the coach: ${nextGoal} lb.`), accept);
+  offer.append(coachLine("goal-status", `Next goal from the coach: ${showAmount(nextGoal)}.`), accept);
   return offer;
 }
 
 function renderGoalRow(row) {
   const status = row.reached
-    ? `Goal reached: ${row.current} lb. Set a new one!`
-    : `Now ${row.current} lb \u00b7 Goal ${row.goal} lb${row.isCustom ? "" : " (suggested)"} \u00b7 ${row.percent}%`;
+    ? `Goal reached: ${showAmount(row.current)}. Set a new one!`
+    : `Now ${showAmount(row.current)} \u00b7 Goal ${showAmount(row.goal)}${row.isCustom ? "" : " (suggested)"} \u00b7 ${row.percent}%`;
   const edit = document.createElement("button");
   edit.type = "button";
   edit.className = "btn-link";
@@ -1117,17 +1209,17 @@ function renderGoalRow(row) {
     document.getElementById("goal-input")?.focus();
   });
 
-  const nextGoal = nextGoalOffer(row, profile?.experience, MAX_WEIGHT);
+  const nextGoal = nextGoalOffer(row, profile?.experience, UNITS[unit].maxWeight, unit);
   if (nextGoal !== null) {
     edit.textContent = "Type my own goal";
   }
   const today = todayString();
-  const estimate = row.reached ? null : reachEstimate({ exercise: row.exercise, current: row.current, goal: row.goal, sets: allSets, experience: profile?.experience, today });
+  const estimate = row.reached ? null : reachEstimate({ exercise: row.exercise, current: row.current, goal: row.goal, sets: setsInUnit(), experience: profile?.experience, today, unit });
   const body = document.createElement("div");
   body.append(
     ...renderGoalChart(row, estimate),
     coachLine(row.reached ? "goal-status goal-reached" : "goal-status", status),
-    ...reachLines(estimate, today).map((line) => coachLine("goal-status", line)),
+    ...reachLines(estimate, today, unit).map((line) => coachLine("goal-status", line)),
     ...(nextGoal === null ? [] : [renderNextGoalOffer(row, nextGoal)]),
     edit,
   );
@@ -1152,10 +1244,11 @@ function renderGoals() {
   // With a program the card follows the selected day's lifts; without one (setup skipped) it follows
   // the lifts you have logged, so you can still set a goal for each of them.
   const startEstimates = Object.fromEntries(
-    Object.entries(startWeightsByExercise).map(([exercise, start]) => [exercise, start.weight]),
+    Object.entries(startWeightsByExercise).map(([exercise, start]) => [exercise, startInUnit(start.weight)]),
   );
+  const goalsInUnit = Object.fromEntries(Object.entries(goals).map(([exercise, weight]) => [exercise, toUnit(weight, unit)]));
   const exercises = hasProgram ? [...new Set(shownDayExercises())] : loggedExercises(allSets);
-  const rows = goalRows(exercises, allSets, goals, startEstimates, profile?.experience);
+  const rows = goalRows(exercises, setsInUnit(), goalsInUnit, startEstimates, profile?.experience, unit);
   goalsCard.hidden = !hasProgram && exercises.length === 0;
   if (goalsCard.hidden) {
     return;
@@ -1184,9 +1277,10 @@ function shownDayExercises() {
   return dayExercises(selectedDayIndex).map(({ name }) => stateFor(name).shown);
 }
 
+// weight is typed in your unit; maxes are saved in pounds.
 function saveMax(exercise, weight) {
   const last = latestMax(exercise, maxes);
-  const nextMaxes = withNewMax(maxes, exercise, weight, todayString());
+  const nextMaxes = withNewMax(maxes, exercise, toPounds(weight, unit), todayString());
   try {
     saveMaxes(nextMaxes);
     storageError.hidden = true;
@@ -1195,8 +1289,9 @@ function saveMax(exercise, weight) {
     return;
   }
   maxes = nextMaxes;
-  const change = last === null ? "" : weight === last.weight ? " (same as last time)" : ` (${weight > last.weight ? "+" : ""}${weight - last.weight} lb from ${last.weight})`;
-  maxResults[exercise.toLowerCase()] = `Saved: your ${exercise} max is ${weight} lb${change}.`;
+  const lastWeight = last === null ? null : toUnit(last.weight, unit);
+  const change = last === null ? "" : weight === lastWeight ? " (same as last time)" : ` (${weight > lastWeight ? "+" : ""}${amountText(weight - lastWeight)} ${unit} from ${amountText(lastWeight)})`;
+  maxResults[exercise.toLowerCase()] = `Saved: your ${exercise} max is ${showAmount(weight)}${change}.`;
   delete maxDrafts[exercise.toLowerCase()];
   renderMaxDay();
 }
@@ -1208,15 +1303,15 @@ function renderMaxRow(exercise) {
   item.append(Object.assign(document.createElement("strong"), { textContent: exercise }));
 
   const last = latestMax(exercise, maxes);
-  const reference = last?.weight ?? estimatedMax(exercise, allSets);
+  const reference = last === null ? estimatedMax(exercise, setsInUnit(), unit) : toUnit(last.weight, unit);
   const lastText = last === null
     ? "No max recorded yet. Today sets your starting point."
     : last.date === todayString()
-      ? `Today's max: ${last.weight} lb. Enter a new weight to correct it.`
-      : `Last max: ${last.weight} lb on ${last.date}. Try to beat it.`;
+      ? `Today's max: ${showWeight(last.weight)}. Enter a new weight to correct it.`
+      : `Last max: ${showWeight(last.weight)} on ${last.date}. Try to beat it.`;
   item.append(coachLine("goal-status", lastText));
 
-  const ramp = maxRampSets(reference);
+  const ramp = maxRampSets(reference, unit);
   if (ramp.length > 0) {
     const basis = last === null ? "your best logged set" : "your last max";
     item.append(coachLine("goal-status", `Work up from ${basis}: ${ramp.map(({ weight, reps }) => `${weight} × ${reps}`).join(", ")}. Then go for a new single.`));
@@ -1229,7 +1324,7 @@ function renderMaxRow(exercise) {
   form.noValidate = true;
   const label = document.createElement("label");
   label.className = "field-label";
-  label.textContent = `Your ${exercise} max today (lb, 1 rep)`;
+  label.textContent = `Your ${exercise} max today (${unit}, 1 rep)`;
   const input = document.createElement("input");
   input.className = "text-input";
   input.type = "text";
@@ -1253,8 +1348,8 @@ function renderMaxRow(exercise) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const weight = parseWeight(input.value);
-    if (!Number.isFinite(weight) || weight <= 0 || weight > MAX_WEIGHT) {
-      message.textContent = `Enter a weight between 1 and ${MAX_WEIGHT} lb.`;
+    if (!Number.isFinite(weight) || weight <= 0 || weight > UNITS[unit].maxWeight) {
+      message.textContent = `Enter a weight between 1 and ${UNITS[unit].maxWeight} ${unit}.`;
       message.classList.add("error");
       input.focus();
       return;
@@ -1338,12 +1433,13 @@ function renderBodyweight() {
   if (shown === null) {
     bodyweightLatest.textContent = "No weight added yet.";
   } else {
-    bodyweightLatest.textContent = shown.date === null ? `${shown.weight} lb (from your setup)` : `Last: ${shown.weight} lb on ${shown.date}`;
+    const amount = showAmount(bodyInUnit(shown.weight));
+    bodyweightLatest.textContent = shown.date === null ? `${amount} (from your setup)` : `Last: ${amount} on ${shown.date}`;
   }
   bodyweightChart.replaceChildren(...renderBodyweightChart());
   bodyweightGoalClear.hidden = bodyweightGoal === null;
   bodyweightGoalDateInput.min = todayString();
-  const summary = goalSummaryLines({ goal: bodyweightGoal, goalDate: bodyweightGoalDate, entries: bodyweights, today: todayString() });
+  const summary = goalSummaryLines({ goal: bodyweightGoalShown(), goalDate: bodyweightGoalDate, entries: bodyweightEntries(), today: todayString(), unit });
   if (bodyweightGoal !== null && bodyweights.length === 0) {
     summary.push("Add a weigh-in to see your goal on the chart.");
   }
@@ -1356,7 +1452,9 @@ const BODYWEIGHT_CHART = { width: 300, height: 150, left: 36, right: 12, top: 10
 // A line of your weight by date, with a weight scale down the side and dates along the bottom. Returns the
 // elements to show: nothing with no weigh-ins, and a single dot with a hint when there is only one day.
 function renderBodyweightChart() {
-  const points = bodyweightChartPoints(bodyweights, bodyweightGoal, bodyweightGoalDate);
+  const entries = bodyweightEntries();
+  const goal = bodyweightGoalShown();
+  const points = bodyweightChartPoints(entries, goal, bodyweightGoalDate);
   if (points.length === 0) {
     return [];
   }
@@ -1369,40 +1467,40 @@ function renderBodyweightChart() {
   const last = points[points.length - 1];
 
   const svg = svgElement("svg", { viewBox: `0 0 ${frame.width} ${frame.height}`, class: "goal-chart", role: "img" });
-  const goalText = bodyweightGoal === null ? "" : `, goal ${bodyweightGoal} lb${bodyweightGoalDate === null ? "" : ` by ${bodyweightGoalDate}`}`;
-  svg.setAttribute("aria-label", `Bodyweight: ${first.weight} lb on ${first.date}, ${last.weight} lb on ${last.date}${goalText}`);
+  const goalText = goal === null ? "" : `, goal ${showAmount(goal)}${bodyweightGoalDate === null ? "" : ` by ${bodyweightGoalDate}`}`;
+  svg.setAttribute("aria-label", `Bodyweight: ${showAmount(first.weight)} on ${first.date}, ${showAmount(last.weight)} on ${last.date}${goalText}`);
   const addLabel = (text, x, y, anchor) => {
     const label = svgElement("text", { x, y, class: "chart-label", "text-anchor": anchor });
     label.textContent = text;
     svg.append(label);
   };
-  for (const mark of bodyweightScale(bodyweights, bodyweightGoal)) {
+  for (const mark of bodyweightScale(entries, goal)) {
     svg.append(svgElement("line", { x1: frame.left, x2: frame.width - frame.right, y1: toY(mark.y), y2: toY(mark.y), class: "chart-grid" }));
     addLabel(mark.weight, frame.left - 5, toY(mark.y) + 4, "end");
   }
   svg.append(svgElement("line", { x1: frame.left, x2: frame.left, y1: frame.top, y2: frame.height - frame.bottom, class: "chart-axis" }));
   svg.append(svgElement("line", { x1: frame.left, x2: frame.width - frame.right, y1: frame.height - frame.bottom, y2: frame.height - frame.bottom, class: "chart-axis" }));
-  const dateMarks = bodyweightDateMarks(bodyweights, bodyweightGoalDate);
+  const dateMarks = bodyweightDateMarks(entries, bodyweightGoalDate);
   const spansYears = dateMarks[0].date.slice(0, 4) !== dateMarks[dateMarks.length - 1].date.slice(0, 4);
   for (const mark of dateMarks) {
     const anchor = mark.x === 0 ? "start" : mark.x === 1 ? "end" : "middle";
     addLabel(shortDateLabel(mark.date, spansYears), toX(mark.x), frame.height - 8, anchor);
   }
-  const goalY = bodyweightGoalY(bodyweights, bodyweightGoal);
+  const goalY = bodyweightGoalY(entries, goal);
   if (goalY !== null) {
     svg.append(svgElement("line", { x1: frame.left, x2: frame.width - frame.right, y1: toY(goalY), y2: toY(goalY), class: "chart-goal-line" }));
     // With a target date the dotted path ends at the right edge, so the label moves to the left to stay clear of it.
-    const labelOnLeft = bodyweightGoalPoint(bodyweights, bodyweightGoal, bodyweightGoalDate) !== null;
+    const labelOnLeft = bodyweightGoalPoint(entries, goal, bodyweightGoalDate) !== null;
     const goalLabel = svgElement("text", {
       x: labelOnLeft ? frame.left + 4 : frame.width - frame.right,
       y: Math.max(11, toY(goalY) - 5),
       class: "chart-label chart-goal-label",
       "text-anchor": labelOnLeft ? "start" : "end",
     });
-    goalLabel.textContent = `Goal ${bodyweightGoal} lb`;
+    goalLabel.textContent = `Goal ${showAmount(goal)}`;
     svg.append(goalLabel);
   }
-  const target = bodyweightGoalPoint(bodyweights, bodyweightGoal, bodyweightGoalDate);
+  const target = bodyweightGoalPoint(entries, goal, bodyweightGoalDate);
   if (target !== null) {
     svg.append(svgElement("line", { x1: toX(last.x), y1: toY(last.y), x2: toX(target.x), y2: toY(target.y), class: "chart-goal-path" }));
     svg.append(svgElement("circle", { cx: toX(target.x), cy: toY(target.y), r: 4.5, class: "chart-goal-target" }));
@@ -1448,9 +1546,9 @@ function changeBodyweightGoal(goal, goalDate) {
 
 function handleBodyweightGoalSubmit(event) {
   event.preventDefault();
-  const goal = parseBodyweight(bodyweightGoalInput.value);
+  const goal = parseBodyweight(bodyweightGoalInput.value, unit);
   if (Number.isNaN(goal)) {
-    showBodyweightGoalMessage(`Enter your goal as a number from ${MIN_BODYWEIGHT} to ${MAX_BODYWEIGHT} lb.`, true);
+    showBodyweightGoalMessage(`Enter your goal as a number from ${UNITS[unit].minBodyweight} to ${UNITS[unit].maxBodyweight} ${unit}.`, true);
     bodyweightGoalInput.focus();
     return;
   }
@@ -1460,10 +1558,10 @@ function handleBodyweightGoalSubmit(event) {
     bodyweightGoalDateInput.focus();
     return;
   }
-  if (changeBodyweightGoal(goal, goalDate)) {
+  if (changeBodyweightGoal(toPounds(goal, unit), goalDate)) {
     bodyweightGoalInput.value = "";
     bodyweightGoalDateInput.value = "";
-    showBodyweightGoalMessage(goalDate === null ? `Goal set to ${goal} lb.` : `Goal set to ${goal} lb by ${goalDate}.`, false);
+    showBodyweightGoalMessage(goalDate === null ? `Goal set to ${showAmount(goal)}.` : `Goal set to ${showAmount(goal)} by ${goalDate}.`, false);
   }
 }
 
@@ -1475,13 +1573,13 @@ function handleBodyweightGoalClear() {
 
 function handleBodyweightSubmit(event) {
   event.preventDefault();
-  const weight = parseBodyweight(bodyweightInput.value);
+  const weight = parseBodyweight(bodyweightInput.value, unit);
   if (Number.isNaN(weight)) {
-    showBodyweightMessage(`Enter your weight as a number from ${MIN_BODYWEIGHT} to ${MAX_BODYWEIGHT} lb.`, true);
+    showBodyweightMessage(`Enter your weight as a number from ${UNITS[unit].minBodyweight} to ${UNITS[unit].maxBodyweight} ${unit}.`, true);
     bodyweightInput.focus();
     return;
   }
-  const next = withBodyweight(bodyweights, todayString(), weight);
+  const next = withBodyweight(bodyweights, todayString(), toPounds(weight, unit));
   try {
     saveBodyweights(next);
   } catch (error) {
@@ -1491,7 +1589,7 @@ function handleBodyweightSubmit(event) {
   storageError.hidden = true;
   bodyweights = next;
   bodyweightInput.value = "";
-  showBodyweightMessage(`Added ${weight} lb.`, false);
+  showBodyweightMessage(`Added ${showAmount(weight)}.`, false);
   renderBodyweight();
 }
 
@@ -1558,8 +1656,8 @@ function handleSubmit(event) {
     exerciseInput.focus();
     return;
   }
-  if (!Number.isFinite(weight) || weight <= 0 || weight > MAX_WEIGHT) {
-    showMessage(`Enter a weight between 1 and ${MAX_WEIGHT} lb.`, true);
+  if (!Number.isFinite(weight) || weight <= 0 || weight > UNITS[unit].maxWeight) {
+    showMessage(`Enter a weight between 1 and ${UNITS[unit].maxWeight} ${unit}.`, true);
     weightInput.focus();
     return;
   }
@@ -1569,10 +1667,11 @@ function handleSubmit(event) {
     return;
   }
 
-  const newSet = { id: newSetId(), exercise, weight, reps, date: todayString() };
+  // What you typed is in your unit; sets are saved in pounds.
+  const newSet = { id: newSetId(), exercise, weight: toPounds(weight, unit), reps, date: todayString() };
   if (persist((sets) => [...sets, newSet])) {
     skipNotice = null;
-    showMessage(`Logged ${weight} lb × ${reps}.`, false);
+    showMessage(`Logged ${showAmount(weight)} × ${reps}.`, false);
     render();
     startRestTimer(exercise);
   }
@@ -1846,6 +1945,7 @@ function saveProfileAndContinue(nextProfile) {
 function openQuiz() {
   trackerSection.hidden = true;
   startQuiz(quizCard, {
+    unit,
     onDone: (answers) => saveProfileAndContinue({ ...answers, trainingDaysSince: nextTrainingDaysSince(trainingDaysFor(answers)) }),
     onSkip: () => saveProfileAndContinue({ skipped: true }),
   });
@@ -1936,6 +2036,8 @@ function start() {
   } catch (error) {
     showStorageError(error);
   }
+  unit = loadUnit();
+  applyUnitLabels();
   applyProfile();
 
   const lastSet = allSets[allSets.length - 1];
@@ -1962,6 +2064,8 @@ function start() {
   daysButton.addEventListener("click", openDaysEditor);
   lengthButton.addEventListener("click", openSessionEditor);
   document.getElementById("clear-short-days").addEventListener("click", clearShortDays);
+  document.getElementById("unit-lb").addEventListener("click", () => setUnit("lb"));
+  document.getElementById("unit-kg").addEventListener("click", () => setUnit("kg"));
   exportButton.addEventListener("click", exportData);
   document.getElementById("backup-nudge-button").addEventListener("click", exportData);
   document.getElementById("backup-nudge-close").addEventListener("click", closeBackupNudge);
@@ -1978,10 +2082,15 @@ function start() {
   showBackupLoadedNotice();
   // Sets logged or removed, and rest days marked or undone, in another tab of the app show up here without a refresh.
   window.addEventListener("storage", (event) => {
-    if (event.key === SETS_KEY || event.key === REST_DATES_KEY || event.key === LAST_BACKUP_KEY || event.key === NUDGE_CLOSED_KEY || event.key === null) {
+    if (event.key === SETS_KEY || event.key === REST_DATES_KEY || event.key === LAST_BACKUP_KEY || event.key === NUDGE_CLOSED_KEY || event.key === UNIT_KEY || event.key === null) {
       try {
         allSets = loadSets();
         restDates = loadRestDates();
+        if (loadUnit() !== unit) {
+          unit = loadUnit();
+          applyUnitLabels();
+          renderBodyweight();
+        }
         render();
       } catch (error) {
         showStorageError(error);
@@ -1992,10 +2101,12 @@ function start() {
     openButton: document.getElementById("open-calendar"),
     getData: () => ({ sets: allSets, skips, recoveryDates, restDates, plannedDay }),
     getToday: todayString,
+    getUnit: () => unit,
   });
   setupHistory({
     openButton: document.getElementById("open-history"),
     getSets: () => allSets,
+    getUnit: () => unit,
   });
 
   if (profile === null) {

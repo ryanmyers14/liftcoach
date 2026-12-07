@@ -1,15 +1,17 @@
 // Bodyweight check-ins are saved as a list of { date, weight }, one per day, where date is local "YYYY-MM-DD".
 
 import { parseNumber } from "./numbers.js";
+import { UNITS, unitOf } from "./units.js";
 
 export const MIN_BODYWEIGHT = 50;
 export const MAX_BODYWEIGHT = 700;
 
-// Reads what was typed into the bodyweight field: a number from 50 to 700 kept to one decimal (a scale does
-// not read finer than that), or NaN if it is not one.
-export function parseBodyweight(text) {
+// Reads what was typed into the bodyweight field: a number from 50 to 700 lb (23 to 317 kg) kept to one decimal (a scale
+// does not read finer than that), or NaN if it is not one. The result is in the unit it was typed in.
+export function parseBodyweight(text, unit = "lb") {
   const weight = parseNumber(text);
-  return weight >= MIN_BODYWEIGHT && weight <= MAX_BODYWEIGHT ? Math.round(weight * 10) / 10 : NaN;
+  const { minBodyweight, maxBodyweight } = UNITS[unitOf(unit)];
+  return weight >= minBodyweight && weight <= maxBodyweight ? Math.round(weight * 10) / 10 : NaN;
 }
 
 // A goal weight is a single number in the same range as a weigh-in.
@@ -195,26 +197,28 @@ export function recentWeeklyChange(entries, today) {
   return span < MIN_PACE_SPAN_DAYS ? null : ((last.weight - first.weight) / span) * 7;
 }
 
-const poundsPerWeek = (change) => Math.abs(change).toFixed(1);
+const amountPerWeek = (change) => Math.abs(change).toFixed(1);
 
 // What the card says about your goal, as lines of text: the goal and its date, then (with a date still ahead
 // and a weigh-in) how much you need to change each week and how your recent pace compares. Nothing with no goal.
-export function goalSummaryLines({ goal, goalDate, entries, today }) {
+// goal and entries' weights are in unit ("lb" or "kg").
+export function goalSummaryLines({ goal, goalDate, entries, today, unit = "lb" }) {
+  const unitLabel = unitOf(unit);
   if (goal === null) {
     return [];
   }
   if (goalDate === null) {
-    return [`Goal: ${goal} lb.`];
+    return [`Goal: ${goal} ${unitLabel}.`];
   }
   const label = shortDateLabel(goalDate, goalDate.slice(0, 4) !== today.slice(0, 4));
   const days = daysUntil(goalDate, today);
   if (days < 0) {
-    return [`Goal: ${goal} lb. Your target date, ${label}, has passed.`];
+    return [`Goal: ${goal} ${unitLabel}. Your target date, ${label}, has passed.`];
   }
   if (days === 0) {
-    return [`Goal: ${goal} lb by today.`];
+    return [`Goal: ${goal} ${unitLabel} by today.`];
   }
-  const lines = [`Goal: ${goal} lb by ${label} (${days} ${days === 1 ? "day" : "days"} left).`];
+  const lines = [`Goal: ${goal} ${unitLabel} by ${label} (${days} ${days === 1 ? "day" : "days"} left).`];
   const latest = latestBodyweight(entries);
   if (latest === null) {
     return lines;
@@ -224,14 +228,14 @@ export function goalSummaryLines({ goal, goalDate, entries, today }) {
     return [...lines, "You're already at your goal weight."];
   }
   const neededPerWeek = (needed / days) * 7;
-  lines.push(`To get there you need to ${needed < 0 ? "lose" : "gain"} about ${poundsPerWeek(neededPerWeek)} lb a week.`);
+  lines.push(`To get there you need to ${needed < 0 ? "lose" : "gain"} about ${amountPerWeek(neededPerWeek)} ${unitLabel} a week.`);
   const recent = recentWeeklyChange(entries, today);
   if (recent === null) {
     lines.push("Add weigh-ins on a few more days to see your recent pace.");
   } else if (Math.abs(recent) < 0.05) {
     lines.push("Your weight has been flat lately, which is behind pace.");
   } else {
-    const recentText = `Lately you've ${recent < 0 ? "lost" : "gained"} about ${poundsPerWeek(recent)} lb a week`;
+    const recentText = `Lately you've ${recent < 0 ? "lost" : "gained"} about ${amountPerWeek(recent)} ${unitLabel} a week`;
     const rightWay = Math.sign(recent) === Math.sign(needed);
     lines.push(!rightWay ? `${recentText}, the other way from your goal.` : `${recentText}, which is ${Math.abs(recent) >= Math.abs(neededPerWeek) ? "on" : "behind"} pace.`);
   }

@@ -3,6 +3,7 @@
 
 import { hasValidDate, readableDate, workoutHistory } from "./calendar.js";
 import { loggedExercises } from "./goals.js";
+import { weightText } from "./units.js";
 
 const ALL_LIFTS = "";
 
@@ -17,8 +18,8 @@ const el = (tag, className, text) => {
   return node;
 };
 
-// getSets: () => every saved set as { exercise, weight, reps, date }.
-export function setupHistory({ openButton, getSets }) {
+// getSets: () => every saved set as { exercise, weight, reps, date }; getUnit: () => "lb" or "kg" (weights are shown in it).
+export function setupHistory({ openButton, getSets, getUnit = () => "lb" }) {
   const dialog = document.getElementById("history");
   const list = document.getElementById("history-list");
   const filter = document.getElementById("history-filter");
@@ -46,7 +47,7 @@ export function setupHistory({ openButton, getSets }) {
         entry.append(el("h3", "history-date", readableDate(date)));
         for (const { exercise, sets } of exercises) {
           entry.append(el("p", "calendar-exercise", exercise));
-          entry.append(el("p", "calendar-sets", sets.map((set) => `${set.weight} lb \u00d7 ${set.reps}`).join(", ")));
+          entry.append(el("p", "calendar-sets", sets.map((set) => `${weightText(set.weight, getUnit())} \u00d7 ${set.reps}`).join(", ")));
         }
         return entry;
       }),
